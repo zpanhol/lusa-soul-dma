@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="pt" data-theme="dark">
+<head>
+<script>
+(function(){
+  var t=localStorage.getItem('lusaSoulTheme');
+  var l=localStorage.getItem('lusaSoulLang')||'en';
+  if(t) document.documentElement.setAttribute('data-theme',t);
+  document.documentElement.lang=l;
+})();
+</script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Lusa Soul — Évora</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;cursor:none!important}
+:root,[data-theme="dark"]{--bg:#0e0c0a;--ink:#f0ece4;--accent:#c8a96e;--muted:#7a7570;--card:rgba(255,255,255,.05);--border:rgba(255,255,255,.1);--input-bg:rgba(255,255,255,.07);--gold-glow:rgba(200,169,110,.2);--nav-bg:rgba(14,12,10,.92)}
+[data-theme="light"]{--bg:#f7f4ef;--ink:#1a1814;--accent:#c8a96e;--muted:#7a7570;--card:rgba(255,255,255,.7);--border:rgba(0,0,0,.08);--input-bg:rgba(255,255,255,.9);--gold-glow:rgba(200,169,110,.15);--nav-bg:rgba(247,244,239,.92)}
+html{scroll-behavior:smooth}
+body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--ink);transition:background .3s,color .3s}
+
+/* NAV */
+nav{position:fixed;top:0;left:0;right:0;z-index:500;display:flex;align-items:center;justify-content:space-between;padding:1rem 5%;background:var(--nav-bg);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+.logo{font-family:"Playfair Display",serif;font-size:1.3rem;color:var(--ink);text-decoration:none;letter-spacing:.02em}
+.logo span{color:var(--accent)}
+.logo small{display:block;font-family:"DM Sans",sans-serif;font-size:.58rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+.nav-right{display:flex;align-items:center;gap:.8rem}
+.btn-back{display:inline-flex;align-items:center;gap:.45rem;background:var(--card);border:1px solid var(--border);border-radius:2rem;padding:.42rem 1.1rem .42rem .75rem;font-size:.78rem;color:var(--ink);text-decoration:none;font-family:'DM Sans',sans-serif;font-weight:500;letter-spacing:.03em;transition:background .2s,transform .15s,box-shadow .15s;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.btn-back:hover{background:var(--accent);color:#fff;border-color:var(--accent);transform:translateX(-2px);box-shadow:0 4px 16px rgba(200,169,110,.3)}
+.btn-back svg{transition:transform .2s;flex-shrink:0}
+.btn-back:hover svg{transform:translateX(-3px)}
+
+/* ── LANG DROPDOWN ── */
+.lang-wrap{position:relative}
+.lang-btn{background:var(--card);border:1px solid var(--border);border-radius:2rem;padding:.35rem .85rem;font-size:.75rem;color:var(--ink);backdrop-filter:blur(8px);transition:background .2s,color .2s;font-family:"DM Sans",sans-serif;letter-spacing:.04em;cursor:pointer!important}
+.lang-btn:hover{background:var(--accent);color:#1a1814}
+.lang-dropdown{position:absolute;top:calc(100%+.5rem);right:0;background:var(--card);border:1px solid var(--border);border-radius:.8rem;backdrop-filter:blur(20px);overflow:hidden;opacity:0;transform:translateY(-6px) scale(.97);pointer-events:none;transition:opacity .2s,transform .2s;min-width:140px;z-index:200}
+.lang-dropdown.open{opacity:1;transform:translateY(0) scale(1);pointer-events:all}
+.lang-option{display:block;width:100%;padding:.6rem 1rem;font-size:.78rem;text-align:left;background:none;border:none;color:var(--ink);font-family:"DM Sans",sans-serif;transition:background .15s;cursor:pointer!important}
+.lang-option:hover{background:rgba(200,169,110,.15)}
+.lang-option.active{color:var(--accent)}
+
+.theme-toggle{background:var(--card);border:1px solid var(--border);border-radius:50%;width:2rem;height:2rem;font-size:.85rem;color:var(--ink);display:flex;align-items:center;justify-content:center;transition:background .2s}
+.theme-toggle:hover{background:var(--accent);color:#1a1814}
+#user-welcome{font-size:.7rem;color:var(--accent);letter-spacing:.06em;text-transform:uppercase}
+
+/* HERO */
+.zone-hero{position:relative;height:70vh;min-height:420px;display:flex;align-items:flex-end;overflow:hidden;margin-top:64px}
+.zone-hero-bg{position:absolute;inset:0;background-size:cover;background-position:center;transform:scale(1.04);transition:transform 8s ease}
+.zone-hero-bg:hover{transform:scale(1)}
+.zone-hero-overlay{position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.75) 0%,rgba(0,0,0,.2) 60%,transparent 100%)}
+.zone-hero-content{position:relative;z-index:2;padding:3rem 5%;width:100%}
+.zone-eyebrow{font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin-bottom:.6rem}
+.zone-title{font-family:"Playfair Display",serif;font-size:clamp(2.5rem,6vw,4.5rem);font-weight:600;color:#fff;line-height:1.1;margin-bottom:.5rem}
+.zone-title em{font-style:italic;color:var(--accent)}
+.zone-tagline{font-size:1rem;color:rgba(255,255,255,.75);max-width:520px;line-height:1.6}
+
+/* INTRO */
+.zone-intro{padding:3rem 5%;display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:center;border-bottom:1px solid var(--border)}
+.zone-intro-text p{font-size:1rem;color:var(--muted);line-height:1.8;margin-bottom:1rem}
+.zone-intro-map .leaflet-pane { z-index: 1 !important; }
+.zone-intro-map .leaflet-top, .zone-intro-map .leaflet-bottom { z-index: 2 !important; }
+.zone-intro-map { position:relative; z-index: 1; }
+.zone-intro-map{border-radius:1.5rem;overflow:hidden;height:280px;border:1px solid var(--border)}
+@media(max-width:768px){.zone-intro{grid-template-columns:1fr}}
+
+/* TOURS */
+.tours-section{padding:3rem 5%}
+.section-eyebrow{font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin-bottom:.5rem}
+.section-title{font-family:"Playfair Display",serif;font-size:2.2rem;margin-bottom:.5rem}
+.section-sub{color:var(--muted);font-size:.9rem;margin-bottom:2rem}
+.tours-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:1.5rem}
+.tour-card{background:var(--card);border:1px solid var(--border);border-radius:1.5rem;overflow:hidden;transition:transform .3s,box-shadow .3s}
+.tour-card:hover{transform:translateY(-6px);box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.tour-img-wrap{position:relative;height:220px;overflow:hidden}
+.tour-img{width:100%;height:100%;object-fit:cover;transition:transform .5s}
+.tour-img-overlay{position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.3),transparent)}
+.tour-card:hover .tour-img{transform:scale(1.05)}
+.tour-body{padding:1.2rem}
+.tour-tags{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.7rem}
+.tag{background:var(--border);color:var(--muted);font-size:.65rem;padding:.2rem .6rem;border-radius:2rem;letter-spacing:.06em;text-transform:uppercase}
+.tag.accent{background:rgba(200,169,110,.15);color:var(--accent);border:1px solid rgba(200,169,110,.3)}
+.tour-name{font-family:"Playfair Display",serif;font-size:1.3rem;margin-bottom:.4rem}
+.tour-desc{font-size:.82rem;color:var(--muted);line-height:1.6;margin-bottom:.8rem}
+.tour-meta{display:flex;gap:1rem;font-size:.75rem;color:var(--muted);margin-bottom:1rem}
+.tour-footer{display:flex;justify-content:space-between;align-items:center;padding-top:.8rem;border-top:1px solid var(--border)}
+.tour-price{font-family:"Playfair Display",serif;font-size:1.4rem;color:var(--accent);font-weight:600}
+.tour-price small{font-family:"DM Sans",sans-serif;font-size:.72rem;color:var(--muted);font-weight:400}
+.tour-book{background:var(--ink);color:var(--bg);border:none;border-radius:2rem;padding:.55rem 1.3rem;font-size:.82rem;font-weight:500;transition:background .2s,transform .15s}
+.tour-book:hover{background:var(--accent);color:#1a1814;transform:translateY(-1px)}
+
+/* MODAL TOUR DETALHE */
+.modal-overlay{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.7);backdrop-filter:blur(8px);display:none;align-items:flex-start;justify-content:center;padding:2rem 1rem;overflow-y:auto}
+.modal-overlay.open{display:flex}
+.modal{background:var(--bg);border:1px solid var(--border);border-radius:2rem;max-width:820px;width:100%;animation:fadeUp .3s ease;margin:auto}
+.modal-hero{position:relative;height:280px;overflow:hidden;border-radius:2rem 2rem 0 0}
+.modal-hero img{width:100%;height:100%;object-fit:cover}
+.modal-hero-overlay{position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.6),transparent)}
+.modal-hero-title{position:absolute;bottom:1.5rem;left:2rem;color:#fff;font-family:"Playfair Display",serif;font-size:1.8rem}
+.modal-body{padding:2rem}
+.modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:2rem}
+@media(max-width:600px){.modal-grid{grid-template-columns:1fr}}
+.modal-section-title{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-bottom:.8rem}
+.itinerario-list{list-style:none;display:flex;flex-direction:column;gap:.5rem}
+.itinerario-list li{display:flex;align-items:center;gap:.7rem;font-size:.85rem;color:var(--muted)}
+.itinerario-list li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.modal-map{border-radius:1rem;overflow:hidden;height:220px;border:1px solid var(--border)}
+.galeria{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:1.5rem}
+.galeria img{width:100%;height:100px;object-fit:cover;border-radius:.5rem;transition:transform .2s}
+.galeria img:hover{transform:scale(1.03)}
+.modal-footer{display:flex;align-items:center;justify-content:space-between;padding:1.5rem 2rem;border-top:1px solid var(--border)}
+.modal-close-btn{background:var(--card);border:1px solid var(--border);border-radius:50%;width:2.5rem;height:2.5rem;font-size:1rem;color:var(--ink);display:flex;align-items:center;justify-content:center}
+
+/* RESERVA MODAL */
+.booking-overlay{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.7);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:1rem}
+.booking-overlay.open{display:flex}
+.booking-modal{background:var(--bg);border:1px solid var(--border);border-radius:2rem;padding:2.5rem;max-width:480px;width:100%;animation:fadeUp .3s ease}
+.form-group{margin-bottom:1rem}
+.form-group label{display:block;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
+.form-group input,.form-group select,.form-group textarea{width:100%;background:var(--input-bg);border:1px solid var(--border);border-radius:.55rem;padding:.78rem .95rem;color:var(--ink);font-family:"DM Sans",sans-serif;font-size:.9rem;outline:none;transition:border-color .2s,box-shadow .2s}
+.form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--gold-glow)}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.form-submit{width:100%;background:var(--accent);color:#1a1814;border:none;border-radius:.55rem;padding:.92rem;font-family:"DM Sans",sans-serif;font-size:.9rem;font-weight:500;margin-top:.5rem;transition:background .2s,transform .15s}
+.form-submit:hover{background:#d9ba7f;transform:translateY(-1px)}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+/* CURSOR */
+#cur-dot{position:fixed;top:0;left:0;pointer-events:none;z-index:9999;width:6px;height:6px;background:#fff;border-radius:50%;transform:translate(-50%,-50%);mix-blend-mode:difference}
+#cur-ring{position:fixed;top:0;left:0;pointer-events:none;z-index:9998;width:28px;height:28px;transform:translate(-50%,-50%);mix-blend-mode:difference}
+#cur-ring svg{width:100%;height:100%}
+
+/* ── PAGE TRANSITION OVERLAY ── */
+
+
+
+
+</style>
+</head>
+<body>
+
+<div id="cur-dot"></div>
+<div id="cur-ring">
+  <svg viewBox="0 0 28 28" fill="none">
+    <circle cx="14" cy="14" r="12" stroke="white" stroke-width="1.2" opacity=".7"/>
+    <g id="cur-needle">
+      <polygon points="14,4 16,11 14,10 12,11" fill="white"/>
+      <polygon points="14,24 16,17 14,18 12,17" fill="white" opacity=".4"/>
+    </g>
+    <circle cx="14" cy="14" r="1.5" fill="white" opacity=".8"/>
+  </svg>
+</div>
+
+<!-- NAV -->
+<nav>
+  <a href="#" onclick="navigateTo('index.html',event)" class="logo">Lusa <span>Soul</span><small>by Lusa Soul DMA</small></a>
+  <div class="nav-right">
+    <div id="user-welcome"></div>
+    <a href="#" onclick="navigateTo('index.html',event)" class="btn-back" id="btn-back-link"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 3L5 8L10 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="back-label">Back</span></a>
+    <div class="lang-wrap">
+      <button class="lang-btn" onclick="toggleLangMenu(event)" id="langBtn">🌐 EN</button>
+      <div class="lang-dropdown" id="langDropdown">
+        <button class="lang-option" onclick="setLang('en',event)">🇬🇧 English</button>
+        <button class="lang-option" onclick="setLang('pt',event)">🇵🇹 Português</button>
+        <button class="lang-option" onclick="setLang('fr',event)">🇫🇷 Français</button>
+        <button class="lang-option" onclick="setLang('es',event)">🇪🇸 Español</button>
+        <button class="lang-option" onclick="setLang('de',event)">🇩🇪 Deutsch</button>
+      </div>
+    </div>
+    <button class="theme-toggle" onclick="toggleTheme()" id="themeBtn">🌙</button>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="zone-hero">
+  <div class="zone-hero-bg" style="background-image:url('https://portugal-magik.com/wp-content/uploads/2025/07/evora_portugal_magik_tours_1426305434.jpg')"></div>
+  <div class="zone-hero-overlay"></div>
+  <div class="zone-hero-content">
+    <div class="zone-eyebrow">✦ Lusa Soul — Experiências</div>
+    <h1 class="zone-title"><em>Évora</em></h1>
+    <p class="zone-tagline">Capital do Alentejo</p>
+  </div>
+</div>
+
+<!-- INTRO + MAPA OVERVIEW -->
+<div class="zone-intro">
+  <div class="zone-intro-text">
+    <p>Templo Romano, muralhas medievais, megalíticos e planícies douradas. Um museu a céu aberto no coração do Alentejo.</p>
+    <p style="font-size:.85rem;color:var(--muted)">Todos os tours são privados e incluem transporte. O guia fala português, inglês, francês e espanhol.</p>
+  </div>
+  <div class="zone-intro-map" id="overviewMap"></div>
+</div>
+
+<!-- TOURS -->
+<div class="tours-section">
+  <div class="section-eyebrow">✦ Tours disponíveis</div>
+  <h2 class="section-title">Escolha a sua experiência</h2>
+  <p class="section-sub">Clique num tour para ver o itinerário completo, mapa e galeria.</p>
+  <div class="tours-grid">
+    
+      <div class="tour-card" onclick="openTour('t1')" id="card-t1">
+        <div class="tour-img-wrap">
+          <img class="tour-img" src="https://portugal-magik.com/wp-content/uploads/2025/07/evora_portugal_magik_tours_1426305434.jpg" alt="Évora Histórica"/>
+          <div class="tour-img-overlay"></div>
+        </div>
+        <div class="tour-body">
+          <div class="tour-tags"><span class="tag  accent">UNESCO</span><span class="tag">Dia inteiro</span></div>
+          <div class="tour-name">Évora Histórica</div>
+          <div class="tour-desc">Templo Romano, Sé Catedral, Capela dos Ossos e centro histórico Património Mundial.</div>
+          <div class="tour-meta">
+            <span>🕐 6h</span>
+            <span style="color:#4a9">● Fácil</span>
+          </div>
+          <div class="tour-footer">
+            <div class="tour-price">€55 <small>/ pessoa</small></div>
+            <button class="tour-book" onclick="event.stopPropagation();handleReservar('Évora Histórica','€55')">Reservar</button>
+          </div>
+        </div>
+      </div>
+      <div class="tour-card" onclick="openTour('t2')" id="card-t2">
+        <div class="tour-img-wrap">
+          <img class="tour-img" src="https://www.visitalentejo.pt/fotos/produtos/img_2730-pano_ie_15031885285d4c5d2e7822f.jpg" alt="Alentejo & Megalíticos"/>
+          <div class="tour-img-overlay"></div>
+        </div>
+        <div class="tour-body">
+          <div class="tour-tags"><span class="tag  accent">Pré-história</span><span class="tag">Natureza</span></div>
+          <div class="tour-name">Alentejo & Megalíticos</div>
+          <div class="tour-desc">Cromeleques, antas e adegas alentejanas. Uma viagem ao Portugal mais ancestral.</div>
+          <div class="tour-meta">
+            <span>🕐 7h</span>
+            <span style="color:#f90">● Moderado</span>
+          </div>
+          <div class="tour-footer">
+            <div class="tour-price">€65 <small>/ pessoa</small></div>
+            <button class="tour-book" onclick="event.stopPropagation();handleReservar('Alentejo & Megalíticos','€65')">Reservar</button>
+          </div>
+        </div>
+      </div>
+  </div>
+</div>
+
+<!-- MODAL DETALHE TOUR -->
+<div class="modal-overlay" id="tourModal" onclick="closeTourModal(event)">
+  <div class="modal">
+    <div class="modal-hero">
+      <img id="mFoto" src="" alt=""/>
+      <div class="modal-hero-overlay"></div>
+      <div class="modal-hero-title" id="mNome"></div>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;gap:1rem;margin-bottom:1.5rem;flex-wrap:wrap" id="mTags"></div>
+      <p style="color:var(--muted);font-size:.9rem;line-height:1.7;margin-bottom:1.5rem" id="mDesc"></p>
+      <div class="modal-grid">
+        <div>
+          <div class="modal-section-title">🗺 Itinerário</div>
+          <ul class="itinerario-list" id="mItinerario"></ul>
+          <div style="margin-top:1.2rem;display:flex;gap:1.5rem">
+            <div><div class="modal-section-title">⏱ Duração</div><div id="mDuracao" style="font-size:.95rem"></div></div>
+            <div><div class="modal-section-title">● Dificuldade</div><div id="mDificuldade" style="font-size:.95rem"></div></div>
+          </div>
+        </div>
+        <div>
+          <div class="modal-section-title">📍 Rota no mapa</div>
+          <div class="modal-map" id="tourMap"></div>
+        </div>
+      </div>
+      <div class="galeria" id="mGaleria"></div>
+    </div>
+    <div class="modal-footer">
+      <div>
+        <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:.2rem">Preço por pessoa</div>
+        <div id="mPreco" style="font-family:'Playfair Display',serif;font-size:2rem;color:var(--accent)"></div>
+      </div>
+      <div style="display:flex;gap:.8rem;align-items:center">
+        <button class="modal-close-btn" onclick="closeTourModalBtn()">✕</button>
+        <button class="tour-book" style="padding:.75rem 2rem;font-size:.9rem" id="mReservarBtn">Reservar este tour</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL RESERVA -->
+<div class="booking-overlay" id="bookingOverlay" onclick="closeBookingOutside(event)">
+  <div class="booking-modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem">
+      <div>
+        <div style="font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:.2rem">✦ Reserva</div>
+        <div style="font-family:'Playfair Display',serif;font-size:1.4rem" id="bTourNome">Tour</div>
+      </div>
+      <button class="modal-close-btn" onclick="closeBooking()">✕</button>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Nome</label><input type="text" id="bFirst"/></div>
+      <div class="form-group"><label>Apelido</label><input type="text" id="bLast"/></div>
+    </div>
+    <div class="form-group"><label>Email</label><input type="email" id="bEmail"/></div>
+    <div class="form-group"><label>Telefone</label><input type="tel" id="bPhone"/></div>
+    <div class="form-row">
+      <div class="form-group"><label>Data</label><input type="date" id="bDate"/></div>
+      <div class="form-group"><label>Pessoas</label>
+        <select id="bPax"><option>1 pessoa</option><option>2 pessoas</option><option>3–5 pessoas</option><option>6+ pessoas</option></select>
+      </div>
+    </div>
+    <div class="form-group"><label>Notas</label><textarea rows="2" id="bNotes"></textarea></div>
+    <div id="bAlert" style="display:none;background:rgba(200,169,110,.1);border:1px solid rgba(200,169,110,.3);border-radius:.5rem;padding:.7rem 1rem;font-size:.78rem;color:var(--accent);margin-bottom:.8rem"></div>
+    <button class="form-submit" onclick="submitBooking()">Confirmar reserva →</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const { createClient } = supabase;
+const sb = createClient("https://obrrqowycmrllqqnfcsm.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9icnJxb3d5Y21ybGxxcW5mY3NtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5Mjg3MzEsImV4cCI6MjA4ODUwNDczMX0.rdU0XbnSlZJV47SRQLpm0vGQrhsAG9N9T4q_Arv14OI");
+
+const TOURS = [{id:"t1",nome:"Évora Histórica",preco:"€55",duracao:"6h",dificuldade:"Fácil",tags:["UNESCO","Dia inteiro"],desc:"Templo Romano, Sé Catedral, Capela dos Ossos e centro histórico Património Mundial.",itinerario:["Templo Romano de Diana", "Sé Catedral de Évora", "Capela dos Ossos", "Praça do Giraldo", "Muralhas medievais"],foto:"https://portugal-magik.com/wp-content/uploads/2025/07/evora_portugal_magik_tours_1426305434.jpg",lat:38.571,lng:-7.909,galeria:["https://portugal-magik.com/wp-content/uploads/2025/07/evora_portugal_magik_tours_1426305434.jpg", "https://www.visitalentejo.pt/fotos/produtos/img_2730-pano_ie_15031885285d4c5d2e7822f.jpg", "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600&q=80"],pontos:[{nome:"Templo Romano",lat:38.5741,lng:-7.9071}, {nome:"Sé Catedral",lat:38.5737,lng:-7.9074}, {nome:"Capela dos Ossos",lat:38.5706,lng:-7.9086}, {nome:"Praça do Giraldo",lat:38.5716,lng:-7.9101}]},
+{id:"t2",nome:"Alentejo & Megalíticos",preco:"€65",duracao:"7h",dificuldade:"Moderado",tags:["Pré-história","Natureza"],desc:"Cromeleques, antas e adegas alentejanas. Uma viagem ao Portugal mais ancestral.",itinerario:["Cromeleque dos Almendres", "Anta Grande do Zambujeiro", "Adega alentejana — prova", "Monsaraz ao entardecer"],foto:"https://www.visitalentejo.pt/fotos/produtos/img_2730-pano_ie_15031885285d4c5d2e7822f.jpg",lat:38.55,lng:-8.07,galeria:["https://www.visitalentejo.pt/fotos/produtos/img_2730-pano_ie_15031885285d4c5d2e7822f.jpg", "https://portugal-magik.com/wp-content/uploads/2025/07/evora_portugal_magik_tours_1426305434.jpg", "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600&q=80"],pontos:[{nome:"Cromeleque dos Almendres",lat:38.5524,lng:-8.0743}, {nome:"Anta Grande do Zambujeiro",lat:38.5396,lng:-8.0651}, {nome:"Monsaraz",lat:38.4442,lng:-7.3814}]}];
+let activeTourMap = null;
+
+
+const ZTRANS = {"en": {"back": "Back", "welcome": "Welcome, ", "per_person": "/ person", "book": "Book", "book_this": "Book this tour", "price_label": "Price per person", "itinerary": "🗺 Itinerary", "duration": "⏱ Duration", "difficulty": "● Difficulty", "route": "📍 Route on map", "reserve_label": "✦ Booking", "first": "First name", "last": "Last name", "email": "Email", "phone": "Phone", "date": "Date", "people": "People", "notes": "Notes", "confirm": "Confirm booking →", "pax1": "1 person", "pax2": "2 people", "pax3": "3–5 people", "pax4": "6+ people", "date_error": "Please select a date.", "success": "✓ Booking sent! We will be in touch shortly.", "guest_confirm": "To book you need a free account. Go to login?", "title_html": "<em>Évora</em>", "eyebrow": "✦ Lusa Soul — Experiences", "tagline": "A Roman temple in the heart of the Alentejo", "intro1": "Roman temple, Gothic cathedral, Chapel of Bones and medieval walls. Évora is a UNESCO World Heritage city unlike any other in Europe.", "intro2": "All tours are private and include transport. The guide speaks Portuguese, English, French and Spanish.", "sec_eyebrow": "✦ Available tours", "sec_title": "Choose your experience", "sec_sub": "Click a tour to see the full itinerary, map and gallery.", "tours": [{"nome": "Historic Évora", "tags": ["UNESCO", "Full day"], "desc": "Roman Temple, Cathedral, Chapel of Bones and the World Heritage historic centre.", "dificuldade": "Easy", "itinerario": ["Temple of Diana", "Évora Cathedral", "Chapel of Bones", "Praça do Giraldo", "Medieval Walls"]}, {"nome": "Alentejo & Megaliths", "tags": ["Prehistory", "Nature"], "desc": "Stone circles, dolmens and Alentejo wineries. A journey to Portugal's most ancient past.", "dificuldade": "Moderate", "itinerario": ["Almendres Cromlech", "Great Dolmen of Zambujeiro", "Alentejo winery — tasting", "Monsaraz at sunset"]}]}, "pt": {"back": "Voltar", "welcome": "Bem-vindo, ", "per_person": "/ pessoa", "book": "Reservar", "book_this": "Reservar este tour", "price_label": "Preço por pessoa", "itinerary": "🗺 Itinerário", "duration": "⏱ Duração", "difficulty": "● Dificuldade", "route": "📍 Rota no mapa", "reserve_label": "✦ Reserva", "first": "Nome", "last": "Apelido", "email": "Email", "phone": "Telefone", "date": "Data", "people": "Pessoas", "notes": "Notas", "confirm": "Confirmar reserva →", "pax1": "1 pessoa", "pax2": "2 pessoas", "pax3": "3–5 pessoas", "pax4": "6+ pessoas", "date_error": "Por favor seleciona uma data.", "success": "✓ Reserva enviada! Entraremos em contacto brevemente.", "guest_confirm": "Para reservar precisa de criar uma conta gratuita. Ir para o login?", "title_html": "<em>Évora</em>", "eyebrow": "✦ Lusa Soul — Experiências", "tagline": "Um templo romano no coração do Alentejo", "intro1": "Templo Romano, Sé Catedral, Capela dos Ossos e muralhas medievais. Évora é uma cidade Património Mundial como nenhuma outra na Europa.", "intro2": "Todos os tours são privados e incluem transporte. O guia fala português, inglês, francês e espanhol.", "sec_eyebrow": "✦ Tours disponíveis", "sec_title": "Escolha a sua experiência", "sec_sub": "Clique num tour para ver o itinerário completo, mapa e galeria.", "tours": [{"nome": "Évora Histórica", "tags": ["UNESCO", "Dia inteiro"], "desc": "Templo Romano, Sé Catedral, Capela dos Ossos e centro histórico Património Mundial.", "dificuldade": "Fácil", "itinerario": ["Templo Romano de Diana", "Sé Catedral de Évora", "Capela dos Ossos", "Praça do Giraldo", "Muralhas medievais"]}, {"nome": "Alentejo & Megalíticos", "tags": ["Pré-história", "Natureza"], "desc": "Cromeleques, antas e adegas alentejanas. Uma viagem ao Portugal mais ancestral.", "dificuldade": "Moderado", "itinerario": ["Cromeleque dos Almendres", "Anta Grande do Zambujeiro", "Adega alentejana — prova", "Monsaraz ao entardecer"]}]}, "fr": {"back": "Retour", "welcome": "Bienvenue, ", "per_person": "/ pers.", "book": "Réserver", "book_this": "Réserver ce tour", "price_label": "Prix par personne", "itinerary": "🗺 Itinéraire", "duration": "⏱ Durée", "difficulty": "● Difficulté", "route": "📍 Itinéraire sur la carte", "reserve_label": "✦ Réservation", "first": "Prénom", "last": "Nom", "email": "Email", "phone": "Téléphone", "date": "Date", "people": "Personnes", "notes": "Notes", "confirm": "Confirmer la réservation →", "pax1": "1 personne", "pax2": "2 personnes", "pax3": "3–5 personnes", "pax4": "6+ personnes", "date_error": "Veuillez sélectionner une date.", "success": "✓ Réservation envoyée ! Nous vous contacterons sous peu.", "guest_confirm": "Pour réserver vous avez besoin d'un compte gratuit. Aller à la connexion?", "title_html": "<em>Évora</em>", "eyebrow": "✦ Lusa Soul — Expériences", "tagline": "Un temple romain au cœur de l'Alentejo", "intro1": "Temple romain, cathédrale gothique, Chapelle des Ossements et remparts médiévaux. Évora est une ville du Patrimoine Mondial unique en Europe.", "intro2": "Tous les tours sont privés et incluent le transport. Le guide parle portugais, anglais, français et espagnol.", "sec_eyebrow": "✦ Tours disponibles", "sec_title": "Choisissez votre expérience", "sec_sub": "Cliquez sur un tour pour voir l'itinéraire, la carte et la galerie.", "tours": [{"nome": "Évora Historique", "tags": ["UNESCO", "Journée entière"], "desc": "Temple romain, cathédrale, Chapelle des Ossements et centre historique classé Patrimoine Mondial.", "dificuldade": "Facile", "itinerario": ["Temple de Diane", "Cathédrale d'Évora", "Chapelle des Ossements", "Praça do Giraldo", "Remparts médiévaux"]}, {"nome": "Alentejo & Mégalithes", "tags": ["Préhistoire", "Nature"], "desc": "Cromlechs, dolmens et domaines viticoles de l'Alentejo. Un voyage vers le Portugal le plus ancestral.", "dificuldade": "Modéré", "itinerario": ["Cromlech des Almendres", "Grand Dolmen de Zambujeiro", "Domaine viticole — dégustation", "Monsaraz au coucher du soleil"]}]}, "es": {"back": "Volver", "welcome": "Bienvenido, ", "per_person": "/ persona", "book": "Reservar", "book_this": "Reservar este tour", "price_label": "Precio por persona", "itinerary": "🗺 Itinerario", "duration": "⏱ Duración", "difficulty": "● Dificultad", "route": "📍 Ruta en el mapa", "reserve_label": "✦ Reserva", "first": "Nombre", "last": "Apellido", "email": "Email", "phone": "Teléfono", "date": "Fecha", "people": "Personas", "notes": "Notas", "confirm": "Confirmar reserva →", "pax1": "1 persona", "pax2": "2 personas", "pax3": "3–5 personas", "pax4": "6+ personas", "date_error": "Por favor selecciona una fecha.", "success": "✓ ¡Reserva enviada! Nos pondremos en contacto pronto.", "guest_confirm": "Para reservar necesita una cuenta gratuita. ¿Ir al login?", "title_html": "<em>Évora</em>", "eyebrow": "✦ Lusa Soul — Experiencias", "tagline": "Un templo romano en el corazón del Alentejo", "intro1": "Templo Romano, Catedral, Capilla de los Huesos y murallas medievales. Évora es una ciudad Patrimonio Mundial única en Europa.", "intro2": "Todos los tours son privados e incluyen transporte. El guía habla portugués, inglés, francés y español.", "sec_eyebrow": "✦ Tours disponibles", "sec_title": "Elija su experiencia", "sec_sub": "Haga clic en un tour para ver el itinerario, mapa y galería.", "tours": [{"nome": "Évora Histórica", "tags": ["UNESCO", "Día completo"], "desc": "Templo Romano, Catedral, Capilla de los Huesos y centro histórico Patrimonio Mundial.", "dificuldade": "Fácil", "itinerario": ["Templo de Diana", "Catedral de Évora", "Capilla de los Huesos", "Praça do Giraldo", "Murallas medievales"]}, {"nome": "Alentejo y Megalitos", "tags": ["Prehistoria", "Naturaleza"], "desc": "Cromlechs, dólmenes y bodegas alentejanas. Un viaje al Portugal más ancestral.", "dificuldade": "Moderado", "itinerario": ["Cromlech de los Almendres", "Gran Dolmen de Zambujeiro", "Bodega alentejana — cata", "Monsaraz al atardecer"]}]}, "de": {"back": "Zurück", "welcome": "Willkommen, ", "per_person": "/ Person", "book": "Buchen", "book_this": "Diese Tour buchen", "price_label": "Preis pro Person", "itinerary": "🗺 Reiseprogramm", "duration": "⏱ Dauer", "difficulty": "● Schwierigkeit", "route": "📍 Route auf der Karte", "reserve_label": "✦ Buchung", "first": "Vorname", "last": "Nachname", "email": "E-Mail", "phone": "Telefon", "date": "Datum", "people": "Personen", "notes": "Notizen", "confirm": "Buchung bestätigen →", "pax1": "1 Person", "pax2": "2 Personen", "pax3": "3–5 Personen", "pax4": "6+ Personen", "date_error": "Bitte wählen Sie ein Datum.", "success": "✓ Buchung gesendet! Wir melden uns bald.", "guest_confirm": "Zum Buchen benötigen Sie ein kostenloses Konto. Zum Login?", "title_html": "<em>Évora</em>", "eyebrow": "✦ Lusa Soul — Erlebnisse", "tagline": "Ein römischer Tempel im Herzen des Alentejo", "intro1": "Römischer Tempel, gotische Kathedrale, Kapelle der Knochen und mittelalterliche Mauern. Évora ist eine UNESCO-Welterbestadt wie keine andere.", "intro2": "Alle Touren sind privat und beinhalten Transport. Der Guide spricht Portugiesisch, Englisch, Französisch und Spanisch.", "sec_eyebrow": "✦ Verfügbare Touren", "sec_title": "Wählen Sie Ihr Erlebnis", "sec_sub": "Klicken Sie auf eine Tour für das Reiseprogramm, Karte und Galerie.", "tours": [{"nome": "Historisches Évora", "tags": ["UNESCO", "Ganztag"], "desc": "Römischer Tempel, Kathedrale, Kapelle der Knochen und das UNESCO-Welterbe-Stadtzentrum.", "dificuldade": "Leicht", "itinerario": ["Dianatempel", "Kathedrale von Évora", "Kapelle der Knochen", "Praça do Giraldo", "Mittelalterliche Mauern"]}, {"nome": "Alentejo & Megalithen", "tags": ["Vorgeschichte", "Natur"], "desc": "Steinkreise, Dolmen und Alentejo-Weingüter. Eine Reise in Portugals älteste Vergangenheit.", "dificuldade": "Mittel", "itinerario": ["Cromeleque dos Almendres", "Großes Dolmen von Zambujeiro", "Alentejo-Weingut — Verkostung", "Monsaraz bei Sonnenuntergang"]}]}};
+
+
+function toggleLangMenu(e){
+  e.stopPropagation();
+  document.getElementById('langDropdown').classList.toggle('open');
+}
+document.addEventListener('click',function(){
+  var dd=document.getElementById('langDropdown');
+  if(dd)dd.classList.remove('open');
+});
+function _updateLangUI(l){
+  var flags={en:'EN',pt:'PT',fr:'FR',es:'ES',de:'DE',zh:'ZH'};
+  var btn=document.getElementById('langBtn');
+  if(btn)btn.textContent='🌐 '+(flags[l]||'EN');
+  document.querySelectorAll('.lang-option').forEach(function(o){
+    var m=o.getAttribute('onclick').match(/'([^']+)'/);
+    o.classList.toggle('active',m&&m[1]===l);
+  });
+  var dd=document.getElementById('langDropdown');
+  if(dd)dd.classList.remove('open');
+}
+
+
+function setLang(l, e) {
+  if (e) e.stopPropagation();
+  if (!ZTRANS[l]) l = 'en';
+  localStorage.setItem('lusaSoulLang', l);
+  document.documentElement.lang = l;
+  var t = ZTRANS[l];
+  _updateLangUI(l);
+
+  // nav
+  var lbl = document.getElementById('back-label');
+  if (lbl) lbl.textContent = t.back;
+
+  // hero
+  var zt = document.querySelector('.zone-title');
+  if (zt) zt.innerHTML = t.title_html;
+  var ze = document.querySelector('.zone-eyebrow');
+  if (ze) ze.textContent = t.eyebrow;
+  var zta = document.querySelector('.zone-tagline');
+  if (zta) zta.textContent = t.tagline;
+
+  // intro
+  var intros = document.querySelectorAll('.zone-intro-text p');
+  if (intros[0]) intros[0].textContent = t.intro1;
+  if (intros[1]) intros[1].textContent = t.intro2;
+
+  // section headers
+  var se = document.querySelector('.section-eyebrow');
+  if (se) se.textContent = t.sec_eyebrow;
+  var st = document.querySelector('.section-title');
+  if (st) st.textContent = t.sec_title;
+  var ss = document.querySelector('.section-sub');
+  if (ss) ss.textContent = t.sec_sub;
+
+  // tour cards
+  var tours_t = t.tours;
+  tours_t.forEach(function(tr, i) {
+    var card = document.getElementById('card-t' + (i+1));
+    if (!card) return;
+    var nameEl = card.querySelector('.tour-name');
+    var descEl = card.querySelector('.tour-desc');
+    var bookEl = card.querySelector('.tour-book');
+    var tagsEl = card.querySelector('.tour-tags');
+    if (nameEl) nameEl.textContent = tr.nome;
+    if (descEl) descEl.textContent = tr.desc;
+    if (bookEl) bookEl.textContent = t.book;
+    if (tagsEl) tagsEl.innerHTML = tr.tags.map(function(tg,ti){ return '<span class="tag '+(ti===0?'accent':'')+'">' + tg + '</span>'; }).join('');
+    var priceEl = card.querySelector('.tour-price small');
+    if (priceEl) priceEl.textContent = t.per_person;
+  });
+
+  // booking form
+  var formMap = {bFirst:t.first,bLast:t.last,bEmail:t.email,bPhone:t.phone,bDate:t.date,bNotes:t.notes};
+  document.querySelectorAll('.form-group label').forEach(function(el) {
+    var inp = el.nextElementSibling;
+    if (inp && inp.id && formMap[inp.id]) el.textContent = formMap[inp.id];
+  });
+  var paxSel = document.getElementById('bPax');
+  if (paxSel) paxSel.innerHTML = '<option>'+t.pax1+'</option><option>'+t.pax2+'</option><option>'+t.pax3+'</option><option>'+t.pax4+'</option>';
+  var submitBtn = document.querySelector('.form-submit');
+  if (submitBtn) submitBtn.textContent = t.confirm;
+  var mBookBtn = document.getElementById('mReservarBtn');
+  if (mBookBtn) mBookBtn.textContent = t.book_this;
+
+  // sync TOURS data
+  if (typeof TOURS !== 'undefined') {
+    tours_t.forEach(function(tr, i) {
+      if (TOURS[i]) {
+        TOURS[i]._nome = tr.nome; TOURS[i]._desc = tr.desc;
+        TOURS[i]._dificuldade = tr.dificuldade; TOURS[i]._tags = tr.tags; TOURS[i]._itinerario = tr.itinerario;
+      }
+    });
+  }
+
+  // welcome
+  var wEl = document.getElementById('user-welcome');
+  if (wEl && wEl.textContent && wEl.textContent.indexOf(',') > -1) {
+    var name = wEl.textContent.split(', ')[1] || '';
+    if (name) wEl.textContent = t.welcome + name;
+  }
+}
+
+function toggleTheme() {
+  var html = document.documentElement;
+  var dark = html.getAttribute('data-theme') === 'dark';
+  var next = dark ? 'light' : 'dark';
+  html.setAttribute('data-theme', next);
+  localStorage.setItem('lusaSoulTheme', next);
+  document.getElementById('themeBtn').textContent = next === 'dark' ? '🌙' : '☀️';
+}
+
+(function(){
+  var l = localStorage.getItem('lusaSoulLang') || 'en';
+  setLang(l);
+  var th = localStorage.getItem('lusaSoulTheme');
+  if (th) {
+    document.documentElement.setAttribute('data-theme', th);
+    var btn = document.getElementById('themeBtn');
+    if (btn) btn.textContent = th === 'dark' ? '🌙' : '☀️';
+  }
+})();
+
+async function initAuth() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session && session.user) {
+    var meta = session.user.user_metadata || {};
+    var nome = meta.nome || session.user.email.split("@")[0];
+    var el = document.getElementById("user-welcome");
+    var l = localStorage.getItem('lusaSoulLang') || 'en';
+    var ui = ZTRANS[l] || ZTRANS['en'];
+    el.textContent = ui.welcome + nome;
+    el.style.display = "block";
+  }
+}
+initAuth();
+
+function openTour(id) {
+  var tData = TOURS.find(function(x){ return x.id === id; });
+  if (!tData) return;
+  var nome = tData._nome || tData.nome;
+  var desc = tData._desc || tData.desc;
+  var dif  = tData._dificuldade || tData.dificuldade;
+  var tags = tData._tags || tData.tags;
+  var itin = tData._itinerario || tData.itinerario;
+  var l = localStorage.getItem('lusaSoulLang') || 'en';
+  var ui = ZTRANS[l] || ZTRANS['en'];
+
+  document.getElementById("mFoto").src = tData.foto;
+  document.getElementById("mNome").textContent = nome;
+  document.getElementById("mDesc").textContent = desc;
+  document.getElementById("mDuracao").textContent = tData.duracao;
+  document.getElementById("mDificuldade").textContent = dif;
+  document.getElementById("mPreco").textContent = tData.preco;
+  document.getElementById("mTags").innerHTML = tags.map(function(tg,i){ return '<span class="tag'+(i===0?' accent':'')+'">'+tg+'</span>'; }).join('');
+  document.getElementById("mItinerario").innerHTML = itin.map(function(s){ return '<li>'+s+'</li>'; }).join('');
+  document.getElementById("mGaleria").innerHTML = tData.galeria.map(function(g){ return '<img src="'+g+'" loading="lazy"/>'; }).join('');
+  var reservarBtn = document.getElementById("mReservarBtn");
+  reservarBtn.textContent = ui.book_this;
+  reservarBtn.onclick = function(){ closeTourModalBtn(); handleReservar(nome, tData.preco); };
+
+  document.getElementById("tourModal").classList.add("open");
+  document.body.style.overflow = "hidden";
+
+  setTimeout(function() {
+    if (activeTourMap) { activeTourMap.remove(); activeTourMap = null; }
+    var tm = L.map("tourMap", { center:[tData.pontos[0].lat, tData.pontos[0].lng], zoom:12, zoomControl:false, scrollWheelZoom:false, attributionControl:false });
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png", { maxZoom:16 }).addTo(tm);
+    tData.pontos.forEach(function(p,i) {
+      var icon = L.divIcon({ className:"", html:'<div style="display:flex;flex-direction:column;align-items:center"><div style="width:22px;height:22px;border-radius:50%;background:#c8a96e;color:#1a1814;font-size:.65rem;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)">'+(i+1)+'</div><div style="background:rgba(0,0,0,.75);color:#fff;font-size:.58rem;padding:.1rem .35rem;border-radius:.25rem;white-space:nowrap;margin-top:2px">'+p.nome+'</div></div>', iconSize:[80,40], iconAnchor:[40,11] });
+      L.marker([p.lat, p.lng], { icon: icon }).addTo(tm);
+    });
+    if (tData.pontos.length > 1) {
+      var latlngs = tData.pontos.map(function(p){ return [p.lat, p.lng]; });
+      L.polyline(latlngs, { color:"#c8a96e", weight:2.5, opacity:.7, dashArray:"6,4" }).addTo(tm);
+      tm.fitBounds(latlngs, { padding:[20,20] });
+    }
+    activeTourMap = tm;
+  }, 100);
+}
+
+async function handleReservar(nome, preco) {
+  var l = localStorage.getItem('lusaSoulLang') || 'en';
+  var ui = ZTRANS[l] || ZTRANS['en'];
+  const { data: { session } } = await sb.auth.getSession();
+  const isGuest = sessionStorage.getItem("guest") === "1";
+  if (!session && !isGuest) { window.location.href = "login.html"; return; }
+  if (isGuest && !session) {
+    if (!confirm(ui.guest_confirm)) return;
+    window.location.href = "login.html"; return;
+  }
+  if (session && session.user) {
+    const meta = session.user.user_metadata || {};
+    document.getElementById("bFirst").value = meta.nome || "";
+    document.getElementById("bLast").value = meta.apelido || "";
+    document.getElementById("bEmail").value = session.user.email || "";
+    document.getElementById("bPhone").value = meta.telefone || "";
+    ["bFirst","bLast","bEmail","bPhone"].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el.value) { el.readOnly = true; el.style.opacity = ".75"; }
+    });
+  }
+  document.getElementById("bTourNome").textContent = nome + " — " + preco + " " + ui.per_person;
+  document.getElementById("bookingOverlay").classList.add("open");
+  document.body.style.overflow = "hidden";
+}
+
+function submitBooking() {
+  var bAlert = document.getElementById("bAlert");
+  var date = document.getElementById("bDate").value;
+  var l = localStorage.getItem('lusaSoulLang') || 'en';
+  var ui = ZTRANS[l] || ZTRANS['en'];
+  if (!date) { bAlert.textContent = ui.date_error; bAlert.style.display = "block"; return; }
+  bAlert.textContent = ui.success;
+  bAlert.style.background = "rgba(74,170,74,.1)";
+  bAlert.style.borderColor = "rgba(74,170,74,.3)";
+  bAlert.style.color = "#6d6";
+  bAlert.style.display = "block";
+  setTimeout(closeBooking, 2500);
+}
+
+// ── AUTH ─────────────────────────────────────────────
+
+
+// ── TEMA ─────────────────────────────────────────────
+function toggleTheme() {
+  const html = document.documentElement;
+  const dark = html.getAttribute("data-theme") === "dark";
+  html.setAttribute("data-theme", dark ? "light" : "dark");
+  document.getElementById("themeBtn").textContent = dark ? "☀" : "🌙";
+}
+
+// ── MAPA OVERVIEW ────────────────────────────────────
+const overviewMap = L.map("overviewMap", { center: [38.571,-7.909], zoom: 12, zoomControl: true, scrollWheelZoom: false, attributionControl: false });
+L.tileLayer("https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png", { maxZoom:14 }).addTo(overviewMap);
+TOURS.forEach((t,i) => {
+  const icon = L.divIcon({ className:"", html:`<div style="position:relative;display:flex;align-items:center;justify-content:center;"><div style="position:absolute;width:28px;height:28px;border-radius:50%;background:#c8a96e;opacity:.25;animation:pinPulse 2s ease-out infinite;animation-delay:${i*0.3}s"></div><div style="width:12px;height:12px;border-radius:50%;background:#c8a96e;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);position:relative;z-index:2"></div></div><div style="background:rgba(26,24,20,.85);color:#f0ece4;font-size:.6rem;padding:.15rem .4rem;border-radius:.3rem;white-space:nowrap;margin-top:4px;font-family:DM Sans,sans-serif">${t.nome}</div>`, iconSize:[100,48], iconAnchor:[50,14] });
+  L.marker([t.lat, t.lng], { icon, interactive:false }).addTo(overviewMap);
+});
+
+
+
+
+// ── NAVIGATION WITH TRANSITION ────────────────────────────────────
+function navigateTo(url, e) {
+  if(e) e.preventDefault();
+  var fakeE = e || {clientX:window.innerWidth/2, clientY:window.innerHeight/2};
+  triggerTransition(fakeE, function(){ window.location.href = url; });
+}
+
+
+function triggerTransition(e, callback) {
+  const ox = (e && e.clientX) ? e.clientX : window.innerWidth/2;
+  const oy = (e && e.clientY) ? e.clientY : window.innerHeight/2;
+  document.body.style.transformOrigin = ox+'px '+oy+'px';
+  document.body.style.transition = 'transform 420ms cubic-bezier(.4,0,.2,1), opacity 420ms ease, filter 420ms ease';
+  document.body.style.transform = 'scale(0.93)';
+  document.body.style.opacity = '0';
+  document.body.style.filter = 'blur(8px)';
+  setTimeout(callback, 400);
+}
+// ── CURSOR ───────────────────────────────────────────
+const dot=document.getElementById("cur-dot"),ring=document.getElementById("cur-ring"),curNeedle=document.getElementById("cur-needle");
+let mx=-300,my=-300,cx=-300,cy=-300,angle=0,targetAngle=0,lx=-300,ly=-300,speed=0;
+document.addEventListener("mousemove",e=>{
+  const dx=e.clientX-lx,dy=e.clientY-ly;
+  if(lx!==-300){speed=Math.sqrt(dx*dx+dy*dy);if(speed>1.5)targetAngle=Math.atan2(dy,dx)*180/Math.PI+90;}
+  lx=mx=e.clientX;ly=my=e.clientY;
+});
+document.addEventListener("mouseleave",()=>{mx=-300;my=-300;});
+(function tick(){
+  dot.style.left=mx+"px";dot.style.top=my+"px";
+  cx+=(mx-cx)*.12;cy+=(my-cy)*.12;
+  ring.style.left=cx+"px";ring.style.top=cy+"px";
+  let d=targetAngle-angle;while(d>180)d-=360;while(d<-180)d+=360;
+  angle+=d*.1;
+  curNeedle.setAttribute("transform","rotate("+angle+" 14 14)");
+  const s=1+Math.min(speed,30)/140;
+  ring.style.transform="translate(-50%,-50%) scale("+s+")";
+  speed*=.84;
+  requestAnimationFrame(tick);
+})();
+</script>
+<style>@keyframes pinPulse{0%{transform:scale(.3);opacity:.6}100%{transform:scale(2.2);opacity:0}}</style>
+<div id="trans-overlay" style="position:fixed;inset:0;z-index:9990;pointer-events:none;overflow:hidden"><canvas id="t-canvas"></canvas></div>
+</body>
+</html>

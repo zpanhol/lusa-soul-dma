@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="pt" data-theme="light">
+<head>
+<script>
+// ── LUSA SOUL — SHARED STATE ────────────────────────────────────
+(function(){
+  var t = localStorage.getItem('lusaSoulTheme');
+  var l = localStorage.getItem('lusaSoulLang') || 'en';
+  if(t) document.documentElement.setAttribute('data-theme', t);
+  document.documentElement.lang = l;
+  document.documentElement.dir = (l === 'ar') ? 'rtl' : 'ltr';
+})();
+
+
+
+
+function triggerTransition(e, callback) {
+  const ov = document.getElementById('trans-overlay');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:9990;pointer-events:all;background:transparent;transition:none';
+  // ripple origin
+  const ox = (e && e.clientX) || window.innerWidth/2;
+  const oy = (e && e.clientY) || window.innerHeight/2;
+  // animate page out: scale down from click, fade + blur
+  document.body.style.transformOrigin = ox+'px '+oy+'px';
+  document.body.style.transition = 'transform 420ms cubic-bezier(.4,0,.2,1), opacity 420ms ease, filter 420ms ease';
+  document.body.style.transform = 'scale(0.93)';
+  document.body.style.opacity = '0';
+  document.body.style.filter = 'blur(8px)';
+  setTimeout(callback, 400);
+}
+// ── NAVIGATION WITH TRANSITION ────────────────────────────────────
+function navigateToZona(url, e) {
+  if(e) e.preventDefault();
+  triggerTransition(e, function(){ window.location.href = url; });
+}
+
+</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lusa Soul — Tours Portugal</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,700;1,400&family=DM+Sans:wght@300;400;500&family=Noto+Sans+Arabic:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root, [data-theme="light"] {
+      --bg: #f7f4ef; --ink: #1a1814; --accent: #c8a96e; --accent-light: #e8d9bc;
+      --muted: #7a7570; --white: #ffffff; --card: #ffffff; --border: #e2ddd6;
+      --nav-bg: rgba(247,244,239,0.88); --input-bg: #f7f4ef;
+        
+
+    }
+    [data-theme="dark"] {
+      --bg: #131210; --ink: #f0ece4; --accent: #c8a96e; --accent-light: #3a2e1a;
+      --muted: #8a8580; --white: #1e1c18; --card: #1e1c18; --border: #2e2c28;
+      --nav-bg: rgba(19,18,16,0.92); --input-bg: #131210;
+        
+
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; cursor: none; }
+    body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--ink); overflow-x: hidden; transition: background .3s, color .3s; cursor: none; }
+    * { cursor: none !important; }
+
+    /* ===== CUSTOM CURSOR ===== */
+    #cursor-wrap {
+      position: fixed; top: 0; left: 0; pointer-events: none; z-index: 9999;
+      width: 26px; height: 26px;
+      transform: translate(-50%, -50%);
+      will-change: transform;
+    }
+    .cur-icon {
+      position: absolute; inset: 0;
+      opacity: 0; transition: opacity .25s ease;
+      will-change: opacity;
+    }
+    .cur-icon.active { opacity: 1; }
+    #cursor-compass {
+      position: absolute; inset: 0;
+    }
+
+    /* cursor uses mix-blend-mode:difference → always contrasts with whatever is beneath */
+    #cursor-wrap, #cursor-dot {
+      mix-blend-mode: difference;
+    }
+    #cursor-compass { color: #ffffff; }
+    #cursor-compass .compass-ring { fill: none; stroke: #ffffff; stroke-width: 1.5; opacity: 0.9; }
+    #cursor-compass .compass-needle-n { fill: #ffffff; }
+    #cursor-compass .compass-needle-s { fill: #aaaaaa; opacity: 0.6; }
+    #cursor-compass .compass-center-bg { fill: #000000; }
+    #cursor-compass .compass-center-dot { fill: #ffffff; }
+    #cursor-compass .compass-tick { stroke: #ffffff; stroke-width: 1; opacity: 0.5; }
+    #cursor-compass .compass-label-main { fill: #ffffff; }
+    #cursor-compass .compass-label-muted { fill: #aaaaaa; }
+    /* all other icons also white — difference blend inverts against bg */
+    .cur-icon svg { color: #ffffff; }
+    .cur-icon svg [stroke]:not([stroke="none"]) { stroke: #ffffff; }
+    .cur-icon svg [fill]:not([fill="none"]) { fill: #ffffff; }
+    #cursor-dot {
+      position: fixed; top: 0; left: 0; pointer-events: none; z-index: 10000;
+      width: 6px; height: 6px; background: #ffffff;
+      border-radius: 50%; transform: translate(-50%, -50%);
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+    #cursor-trail { position: fixed; inset: 0; pointer-events: none; z-index: 9995; overflow: hidden; }
+    .t-particle {
+      position: absolute; pointer-events: none; border-radius: 50%;
+      animation: tFade 1s ease forwards; transform: translate(-50%, -50%);
+    }
+    @keyframes tFade {
+      0%   { opacity: 0.7; transform: translate(-50%,-50%) scale(1); }
+      100% { opacity: 0;   transform: translate(-50%,-50%) scale(0); }
+    }
+    .cursor-label {
+      position: fixed; pointer-events: none; z-index: 9998;
+      font-family: 'DM Sans', sans-serif; font-size: .68rem; font-weight: 500;
+      letter-spacing: .1em; text-transform: uppercase; color: var(--accent);
+      opacity: 0; transition: opacity .2s; white-space: nowrap;
+      transform: translate(28px, -8px);
+    }
+    .cursor-label.visible { opacity: 1; }
+
+    /* NAV */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 1rem 5%; background: var(--nav-bg); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border); transition: background .3s; gap: 1rem;
+    }
+    .logo { font-family: 'Playfair Display', serif; font-size: 1.3rem; letter-spacing: .02em; color: var(--ink); text-decoration: none; white-space: nowrap; line-height: 1.1; }
+    .logo span { color: var(--accent); }
+    .logo small { display: block; font-family: 'DM Sans', sans-serif; font-size: .58rem; font-weight: 400; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; }
+    .nav-links { display: flex; gap: 1.8rem; list-style: none; }
+    .nav-links a { font-size: .82rem; font-weight: 500; color: var(--muted); text-decoration: none; letter-spacing: .04em; text-transform: uppercase; transition: color .2s; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-controls { display: flex; align-items: center; gap: .6rem; flex-shrink: 0; }
+    
+/* ── LANG DROPDOWN (shared) ── */
+.lang-wrap{position:relative}
+.lang-btn{background:var(--card);border:1px solid var(--border);border-radius:2rem;padding:.35rem .85rem;font-size:.75rem;color:var(--ink);backdrop-filter:blur(8px);transition:background .2s,color .2s;font-family:"DM Sans",sans-serif;letter-spacing:.04em;cursor:pointer!important}
+.lang-btn:hover{background:var(--accent);color:#1a1814}
+.lang-dropdown{position:absolute;top:calc(100% + .5rem);right:0;background:var(--card);border:1px solid var(--border);border-radius:.8rem;backdrop-filter:blur(20px);overflow:hidden;opacity:0;transform:translateY(-6px) scale(.97);pointer-events:none;transition:opacity .2s,transform .2s;min-width:140px;z-index:200}
+.lang-dropdown.open{opacity:1;transform:translateY(0) scale(1);pointer-events:all}
+.lang-option{display:block;width:100%;padding:.6rem 1rem;font-size:.78rem;text-align:left;background:none;border:none;color:var(--ink);font-family:"DM Sans",sans-serif;transition:background .15s;cursor:pointer!important}
+.lang-option:hover{background:rgba(200,169,110,.15)}
+.lang-option.active{color:var(--accent)}
+
+    .theme-toggle {
+      background: var(--card); border: 1.5px solid var(--border); border-radius: 2rem;
+      width: 2.4rem; height: 2.4rem; cursor: pointer; font-size: 1rem;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .2s, border-color .2s, transform .2s;
+    }
+    .theme-toggle:hover { border-color: var(--accent); transform: rotate(20deg); }
+
+    .btn-back-nav{display:inline-flex;align-items:center;gap:.4rem;background:var(--card);border:1.5px solid var(--border);border-radius:2rem;padding:.42rem 1rem .42rem .75rem;font-size:.8rem;color:var(--ink);text-decoration:none;font-weight:500;letter-spacing:.03em;transition:background .2s,transform .15s,box-shadow .15s;box-shadow:0 2px 8px rgba(0,0,0,.08);white-space:nowrap;}
+    .btn-back-nav:hover{background:var(--accent);color:#fff;border-color:var(--accent);transform:translateX(-2px);box-shadow:0 4px 16px rgba(200,169,110,.3);}
+    .nav-cta {
+      background: var(--ink); color: var(--bg); padding: .5rem 1.3rem; border-radius: 2rem;
+      font-size: .82rem; font-weight: 500; letter-spacing: .04em; text-decoration: none;
+      text-transform: uppercase; transition: background .2s, transform .2s; white-space: nowrap;
+    }
+    .nav-cta:hover { background: var(--accent); transform: translateY(-1px); }
+
+    /* HERO */
+    .hero {
+      min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr;
+      align-items: center; padding: 8rem 5% 4rem; gap: 4rem;
+      position: relative; overflow: hidden;
+    }
+    .hero::before {
+      content: ''; position: absolute; top: -20%; right: -10%;
+      width: 700px; height: 700px; border-radius: 50%;
+      background: radial-gradient(circle, var(--accent-light) 0%, transparent 70%);
+      opacity: .5; pointer-events: none;
+    }
+    .hero-text { animation: fadeUp .8s ease both; }
+    .hero-eyebrow { font-size: .78rem; font-weight: 500; letter-spacing: .15em; text-transform: uppercase; color: var(--accent); margin-bottom: 1.2rem; }
+    .hero-title { font-family: 'Playfair Display', serif; font-size: clamp(2.8rem, 5vw, 4.5rem); line-height: 1.1; font-weight: 700; margin-bottom: 1.5rem; }
+    .hero-title em { font-style: italic; color: var(--accent); }
+    .hero-sub { font-size: 1.05rem; color: var(--muted); line-height: 1.7; max-width: 440px; margin-bottom: 2.5rem; font-weight: 300; font-style: italic; }
+    .hero-actions { display: flex; gap: 1rem; flex-wrap: wrap; }
+    .btn-primary { background: var(--ink); color: var(--bg); padding: .85rem 2rem; border-radius: 3rem; font-size: .92rem; font-weight: 500; text-decoration: none; border: none; cursor: pointer; transition: background .2s, transform .2s; display: inline-block; }
+    .btn-primary:hover { background: var(--accent); transform: translateY(-2px); }
+    .btn-secondary { background: transparent; color: var(--ink); padding: .85rem 2rem; border-radius: 3rem; font-size: .92rem; font-weight: 500; text-decoration: none; border: 1.5px solid var(--border); transition: border-color .2s, transform .2s; display: inline-block; }
+    .btn-secondary:hover { border-color: var(--ink); transform: translateY(-2px); }
+    .hero-img { position: relative; animation: fadeUp .9s .2s ease both; }
+    .hero-slideshow {
+      width: 100%; height: 580px;
+      border-radius: 2rem 2rem 6rem 2rem;
+      box-shadow: 0 30px 80px rgba(0,0,0,.15);
+      overflow: hidden; position: relative;
+    }
+    .hero-slide {
+      position: absolute; inset: 0;
+      background-size: cover; background-position: center;
+      opacity: 0; transition: opacity 1.4s ease;
+      will-change: transform;
+    }
+    .hero-slide.active { opacity: 1; }
+    .hero-slide-overlay {
+      position: absolute; inset: 0;
+      background: linear-gradient(to top, rgba(0,0,0,.35) 0%, transparent 60%);
+    }
+    .hero-slide-caption {
+      position: absolute; bottom: 1.2rem; left: 1.4rem;
+      font-size: .72rem; letter-spacing: .12em; text-transform: uppercase;
+      color: rgba(255,255,255,.75); font-family: 'DM Sans', sans-serif;
+      font-weight: 400;
+    }
+    .hero-slide-dots {
+      position: absolute; bottom: 1.2rem; right: 1.4rem;
+      display: flex; gap: .4rem; z-index: 2;
+    }
+    .hs-arrow {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      background: rgba(0,0,0,.35); border: none; border-radius: 50%;
+      width: 2.4rem; height: 2.4rem; color: #fff; font-size: 1.4rem;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 3; transition: background .2s, transform .2s;
+      line-height: 1; padding-bottom: 2px;
+      backdrop-filter: blur(4px);
+    }
+    .hs-arrow:hover { background: rgba(200,169,110,.6); transform: translateY(-50%) scale(1.1); }
+    .hs-prev { left: .8rem; }
+    .hs-next { right: .8rem; }
+    .hero-slide-dot {
+      width: 5px; height: 5px; border-radius: 50%;
+      background: rgba(255,255,255,.4); transition: background .3s, transform .3s;
+    }
+    .hero-slide-dot.active { background: #fff; transform: scale(1.3); }
+    .hero-badge { position: absolute; bottom: 2rem; left: -2rem; background: var(--card); padding: 1rem 1.4rem; border-radius: 1rem; box-shadow: 0 8px 30px rgba(0,0,0,.12); display: flex; align-items: center; gap: .8rem; border: 1px solid var(--border); }
+    .hero-badge-icon { font-size: 1.5rem; }
+    .hero-badge-text { font-size: .78rem; }
+    .hero-badge-text strong { display: block; font-size: .95rem; }
+
+    /* SEARCH */
+    .search-section { padding: 0 5% 4rem; }
+    .search-wrap {
+      display: grid; grid-template-columns: 1fr 1fr;
+      background: var(--card); border-radius: 1.5rem;
+      box-shadow: 0 10px 50px rgba(0,0,0,.08);
+      border: 1px solid var(--border); overflow: hidden;
+      min-height: 380px;
+    }
+    .search-box {
+      padding: 2rem; display: flex; flex-direction: column; gap: 1rem;
+      justify-content: center;
+    }
+    .search-field label { display: block; font-size: .75rem; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: .5rem; }
+    .search-field select, .search-field input { width: 100%; border: 1.5px solid var(--border); border-radius: .75rem; padding: .75rem 1rem; font-family: 'DM Sans', sans-serif; font-size: .92rem; background: var(--input-bg); color: var(--ink); outline: none; transition: border-color .2s; -webkit-appearance: none; }
+    .search-field select:focus, .search-field input:focus { border-color: var(--accent); }
+    .search-btn { background: var(--accent); color: #fff; padding: .85rem 2rem; border-radius: .75rem; font-size: .92rem; font-weight: 500; border: none; white-space: nowrap; transition: background .2s, transform .2s; margin-top: .5rem; }
+    .search-btn:hover { background: var(--ink); transform: translateY(-1px); }
+
+    /* ── ZONAS ──────────────────────────────────── */
+    .zone-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.2rem;
+      padding: 0 5% 2rem;
+    }
+    @media(max-width: 640px) { .zone-tabs { grid-template-columns: repeat(2, 1fr); } }
+    .zone-tab {
+      position: relative; aspect-ratio: 4/3;
+      border-radius: 1.5rem; overflow: hidden;
+      border: 2px solid transparent;
+      transition: border-color .3s, transform .25s, box-shadow .3s;
+      background: none;
+    }
+    .zone-tab img {
+      width:100%; height:100%; object-fit:cover; display:block;
+      filter: brightness(.6); transition: filter .4s, transform .5s;
+    }
+    .zone-tab:hover img { filter: brightness(.85); transform: scale(1.06); }
+    .zone-tab:hover { transform: translateY(-4px); box-shadow: 0 16px 48px rgba(0,0,0,.2); border-color: var(--accent); }
+    .zone-tab span {
+      position: absolute; bottom: 1rem; left: 1.2rem;
+      font-family: "Playfair Display", serif;
+      font-size: 1.3rem; font-style: italic;
+      color: #fff; letter-spacing: .02em;
+    }
+    .zone-tab-from {
+      position: absolute; top: .7rem; right: .7rem;
+      background: var(--accent); color: #1a1814;
+      font-size: .62rem; font-weight: 600;
+      padding: .2rem .55rem; border-radius: .4rem;
+      font-family: "DM Sans", sans-serif; letter-spacing: .04em;
+    }
+    .zone-tab-arrow {
+      position: absolute; bottom: 1rem; right: 1.2rem;
+      color: rgba(255,255,255,.6); font-size: .9rem;
+      transition: transform .2s, color .2s;
+    }
+    .zone-tab:hover .zone-tab-arrow { transform: translateX(4px); color: var(--accent); }
+
+    /* MAP SIDE */
+    .search-map {
+      background: var(--bg); border-left: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 1.5rem; gap: .8rem; overflow: hidden;
+    }
+    .search-map-title {
+      font-size: .72rem; letter-spacing: .12em; text-transform: uppercase;
+      color: var(--muted); font-weight: 500; flex-shrink: 0;
+    }
+    .map-container {
+      position: relative; width: 100%;
+      height: 280px; border-radius: .75rem; overflow: hidden;
+      flex-shrink: 0;
+    }
+    /* Leaflet custom pulse marker */
+    .leaflet-pin-wrap {
+      display: flex; flex-direction: column; align-items: center;
+    }
+    .leaflet-pin-dot {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #c8a96e; border: 2.5px solid #fff;
+      box-shadow: 0 2px 10px rgba(0,0,0,.5);
+      position: relative; z-index: 2;
+    }
+    .leaflet-pin-pulse {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      width: 32px; height: 32px; border-radius: 50%;
+      background: #c8a96e; opacity: 0;
+      animation: pinPulse 2.2s ease-out infinite;
+    }
+    .leaflet-pin-label {
+      margin-top: 5px; background: rgba(26,24,20,.82);
+      color: #f0ece4; font-size: .62rem; font-family: 'DM Sans',sans-serif;
+      padding: .18rem .5rem; border-radius: .3rem;
+      white-space: nowrap; letter-spacing: .06em;
+      backdrop-filter: blur(4px); pointer-events: none;
+    }
+    @keyframes pinPulse {
+      0%   { transform: translate(-50%,-50%) scale(.3); opacity: .6; }
+      100% { transform: translate(-50%,-50%) scale(2.2); opacity: 0; }
+    }
+    .map-legend {
+      display: flex; align-items: center; gap: .5rem;
+      font-size: .72rem; color: var(--muted); flex-shrink: 0;
+    }
+    .map-legend-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+    @media (max-width: 768px) { .search-wrap { grid-template-columns: 1fr; } .search-map { border-left: none; border-top: 1px solid var(--border); min-height: 300px; } }
+
+    /* SECTIONS */
+    section { padding: 6rem 5%; }
+    .section-label { font-size: .78rem; font-weight: 500; letter-spacing: .15em; text-transform: uppercase; color: var(--accent); margin-bottom: .8rem; }
+    .section-title { font-family: 'Playfair Display', serif; font-size: clamp(2rem, 3.5vw, 3rem); line-height: 1.2; margin-bottom: 1rem; }
+    .section-sub { color: var(--muted); font-size: 1rem; line-height: 1.7; max-width: 500px; font-weight: 300; }
+    .section-header { margin-bottom: 3.5rem; }
+    .section-header-row { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+
+    /* STATS */
+    .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 2rem; text-align: center; }
+    .stat-num { font-family: 'Playfair Display', serif; font-size: 3rem; font-weight: 700; color: var(--accent); line-height: 1; }
+    .stat-label { font-size: .88rem; color: var(--muted); margin-top: .4rem; text-transform: uppercase; letter-spacing: .06em; }
+
+    /* TOURS */
+    .tours-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.8rem; }
+    .tour-card { background: var(--card); border-radius: 1.5rem; overflow: hidden; border: 1px solid var(--border); transition: transform .3s, box-shadow .3s; cursor: pointer; }
+    .tour-card:hover { transform: translateY(-6px); box-shadow: 0 20px 60px rgba(0,0,0,.12); }
+    .tour-img { width: 100%; height: 220px; object-fit: cover; display: block; transition: transform .4s; }
+    .tour-card:hover .tour-img { transform: scale(1.04); }
+    .tour-img-wrap { overflow: hidden; }
+    .tour-body { padding: 1.4rem; }
+    .tour-tags { display: flex; gap: .5rem; margin-bottom: .8rem; flex-wrap: wrap; }
+    .tag { font-size: .72rem; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; padding: .28rem .7rem; border-radius: 2rem; background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+    .tag.accent { background: var(--accent-light); color: #7a5c2a; border-color: var(--accent-light); }
+    .tour-name { font-family: 'Playfair Display', serif; font-size: 1.2rem; font-weight: 500; margin-bottom: .5rem; }
+    .tour-desc { font-size: .88rem; color: var(--muted); line-height: 1.6; margin-bottom: 1.2rem; }
+    .tour-footer { display: flex; align-items: center; justify-content: space-between; }
+    .tour-price span { font-size: 1.35rem; font-weight: 600; }
+    .tour-price small { color: var(--muted); font-size: .78rem; }
+    .tour-book { background: var(--ink); color: var(--bg); padding: .55rem 1.2rem; border-radius: 2rem; font-size: .82rem; font-weight: 500; border: none; cursor: pointer; transition: background .2s; }
+    .tour-book:hover { background: var(--accent); }
+
+    /* TRANSFERS */
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+
+    /* MODAL */
+    .modal-overlay { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,.6); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 1rem; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: var(--card); border-radius: 2rem; padding: 2.5rem; max-width: 520px; width: 100%; max-height: 90vh; overflow-y: auto; animation: fadeUp .3s ease; border: 1px solid var(--border); }
+    .modal-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+    .modal-title { font-family: 'Playfair Display', serif; font-size: 1.6rem; }
+    .modal-close { background: var(--bg); border: none; width: 2.2rem; height: 2.2rem; border-radius: 50%; cursor: pointer; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; color: var(--ink); transition: background .2s; }
+    .modal-close:hover { background: var(--border); }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .form-group { margin-bottom: 1.2rem; }
+    .form-group label { display: block; font-size: .78rem; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: .45rem; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; border: 1.5px solid var(--border); border-radius: .75rem; padding: .75rem 1rem; font-family: 'DM Sans', sans-serif; font-size: .92rem; color: var(--ink); background: var(--input-bg); outline: none; transition: border-color .2s; resize: vertical; }
+    .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--accent); }
+    .form-submit { width: 100%; background: var(--ink); color: var(--bg); padding: 1rem; border-radius: .75rem; font-size: .95rem; font-weight: 500; border: none; cursor: pointer; transition: background .2s; }
+    .form-submit:hover { background: var(--accent); }
+
+    /* FOOTER */
+    footer { background: var(--bg-alt, #1a1814); color: #f0ece4; padding: 4rem 5% 2rem; }
+    .footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 3rem; margin-bottom: 3rem; }
+    .footer-logo { font-family: 'Playfair Display', serif; font-size: 1.2rem; color: #f0ece4; text-decoration: none; display: block; margin-bottom: .2rem; }
+    .footer-logo span { color: var(--accent); }
+    .footer-byline { font-size: .65rem; color: rgba(240,236,228,.3); text-transform: uppercase; letter-spacing: .1em; margin-bottom: .9rem; }
+    .footer-brand p { font-size: .88rem; color: rgba(240,236,228,.5); line-height: 1.7; }
+    .footer-col h4 { font-size: .78rem; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin-bottom: 1rem; }
+    .footer-col ul { list-style: none; }
+    .footer-col ul li { margin-bottom: .6rem; }
+    .footer-col ul a { font-size: .88rem; color: rgba(240,236,228,.5); text-decoration: none; transition: color .2s; }
+    .footer-col ul a:hover { color: #f0ece4; }
+    .footer-bottom { border-top: 1px solid rgba(255,255,255,.1); padding-top: 1.5rem; display: flex; justify-content: space-between; align-items: center; font-size: .82rem; color: rgba(240,236,228,.3); flex-wrap: wrap; gap: .5rem; }
+
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* RTL */
+    [dir="rtl"] { font-family: 'Noto Sans Arabic', 'DM Sans', sans-serif; }
+    [dir="rtl"] nav { flex-direction: row-reverse; }
+    [dir="rtl"] .nav-controls { flex-direction: row-reverse; }
+    [dir="rtl"] .hero { direction: rtl; }
+    [dir="rtl"] .hero-badge { left: auto; right: -2rem; }
+    [dir="rtl"] .section-header-row { flex-direction: row-reverse; }
+    [dir="rtl"] .tour-footer { flex-direction: row-reverse; }
+    [dir="rtl"] .hero-actions { flex-direction: row-reverse; }
+    [dir="rtl"] .footer-grid { direction: rtl; }
+    [dir="rtl"] .modal { direction: rtl; }
+    [dir="rtl"] .modal-header { flex-direction: row-reverse; }
+
+    @media (max-width: 960px) {
+      .hero { grid-template-columns: 1fr; padding-top: 6rem; }
+      .hero-img { display: none; }
+      .search-box { grid-template-columns: 1fr 1fr; }
+      
+      .footer-grid { grid-template-columns: 1fr 1fr; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 600px) {
+      .search-box { grid-template-columns: 1fr; }
+      .form-row { grid-template-columns: 1fr; }
+      .footer-grid { grid-template-columns: 1fr; }
+  
+    .btn-back-nav{display:inline-flex;align-items:center;gap:.4rem;background:var(--card);border:1.5px solid var(--border);border-radius:2rem;padding:.42rem 1rem .42rem .75rem;font-size:.8rem;color:var(--ink);text-decoration:none;font-weight:500;letter-spacing:.03em;transition:background .2s,transform .15s,box-shadow .15s;box-shadow:0 2px 8px rgba(0,0,0,.08);white-space:nowrap;}
+    .btn-back-nav:hover{background:var(--accent);color:#fff;border-color:var(--accent);transform:translateX(-2px);box-shadow:0 4px 16px rgba(200,169,110,.3);}
+    .nav-cta { display: none; }
+    }
+  
+/* ── PAGE TRANSITION OVERLAY ── */
+
+
+
+
+</style>
+</head>
+<body>
+
+<nav>
+  <a href="#" class="logo">Lusa <span>Soul</span><small>by Lusa Soul DMA</small></a>
+  <div id="user-welcome" style="display:none; font-size:.7rem; color:var(--accent); letter-spacing:.06em; text-transform:uppercase; font-family:'DM Sans',sans-serif; margin-left:.1rem; margin-top:.15rem;"></div>
+  <ul class="nav-links">
+    <li><a href="#tours" data-i18n="nav_tours">Tours</a></li>
+    <li><a href="#sobre" data-i18n="nav_about">Sobre</a></li>
+    <li><a href="#contacto" data-i18n="nav_contact">Contacto</a></li>
+  </ul>
+  <div class="nav-controls">
+    <div class="lang-wrap">
+      <button class="lang-btn" onclick="toggleLangMenu(event)" id="langBtn">🌐 EN</button>
+      <div class="lang-dropdown" id="langDropdown">
+        <button class="lang-option" onclick="setLang('en',event)">&#127468;&#127463; EN</button>
+        <button class="lang-option" onclick="setLang('pt',event)">&#127477;&#127481; PT</button>
+        <button class="lang-option" onclick="setLang('fr',event)">&#127467;&#127479; FR</button>
+        <button class="lang-option" onclick="setLang('de',event)">&#127465;&#127466; DE</button>
+        <button class="lang-option" onclick="setLang('ar',event)">&#127480;&#127462; AR</button>
+        <button class="lang-option" onclick="setLang('es',event)">&#127466;&#127480; ES</button>
+      </div>
+    </div>
+    <button class="theme-toggle" id="themeBtn" onclick="toggleTheme()">🌙</button>
+    <a href="login.html" onclick="triggerTransition(event,function(){window.location.href='login.html'});return false;" class="btn-back-nav" id="btn-back-nav" style="display:none"><svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M10 3L5 8L10 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="back-label-main">Back</span></a>
+    <a href="login.html" class="nav-cta guest-register-btn" id="guest-register-btn" style="display:none" data-i18n="nav_register">Register</a>
+    <a href="#" class="nav-cta" id="nav-cta-btn" onclick="event.preventDefault();navCtaClick()">Book</a>
+  </div>
+</nav>
+
+<section class="hero" id="inicio">
+  <div class="hero-text">
+    <p class="hero-eyebrow">✦ Lusa Soul</p>
+    <h1 class="hero-title" data-i18n-html="hero_title"></h1>
+    <p class="hero-sub" data-i18n="hero_sub"></p>
+    <div class="hero-actions">
+      <a href="#tours" class="btn-primary" data-i18n="hero_btn1">Ver tours</a>
+      
+    </div>
+  </div>
+  <div class="hero-img">
+    <div class="hero-slideshow" id="heroSlideshow">
+      <!-- slides inserted by JS -->
+      <button class="hs-arrow hs-prev" onclick="goTo(currentSlide-1)" aria-label="anterior">&#8249;</button>
+      <button class="hs-arrow hs-next" onclick="goTo(currentSlide+1)" aria-label="seguinte">&#8250;</button>
+      <div class="hero-slide-dots" id="heroSliderDots"></div>
+    </div>
+  </div>
+</section>
+
+<div class="search-section">
+  <div class="search-wrap">
+    <!-- ESQUERDA: formulário -->
+    <div class="search-box">
+      <div class="search-field">
+        <label data-i18n="s_type">Tipo</label>
+        <select id="s-type">
+          <option data-i18n="opt_private">Tour privado</option>
+          <option data-i18n="opt_airport">Transfer aeroporto</option>
+          <option data-i18n="opt_group">Tour em grupo</option>
+          <option data-i18n="opt_city">City tour</option>
+        </select>
+      </div>
+      <div class="search-field">
+        <label data-i18n="s_dest">Destino</label>
+        <select id="s-dest">
+          <option>Lisboa</option><option>Porto</option>
+          <option>Sintra / Cascais</option><option>Évora</option>
+          <option>Fátima</option><option>Braga</option>
+        </select>
+      </div>
+      <div class="search-field">
+        <label data-i18n="s_date">Data</label>
+        <input type="date" id="s-date" />
+      </div>
+      <div class="search-field">
+        <label data-i18n="s_pax">Pessoas</label>
+        <select id="s-pax">
+          <option data-i18n="pax1">1 pessoa</option>
+          <option data-i18n="pax2">2 pessoas</option>
+          <option data-i18n="pax3">3–5 pessoas</option>
+          <option data-i18n="pax4">6+ pessoas</option>
+        </select>
+      </div>
+      <button class="search-btn" data-i18n="s_btn" onclick="openModalFromSearch()">Pesquisar</button>
+    </div>
+
+    <!-- DIREITA: mapa Leaflet com pins georreferenciados -->
+    <div class="search-map">
+      <div class="search-map-title" data-i18n="map_title">✦ Onde operamos</div>
+      <div class="map-container" id="leafletMap"></div>
+      <div class="map-legend">
+        <div class="map-legend-dot"></div>
+        <span data-i18n="map_legend">Destinos com tours disponíveis</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+<section id="tours">
+  <div class="section-header">
+    <p class="section-label" data-i18n="zona_eyebrow">✦ Experiences</p>
+    <h2 class="section-title" data-i18n="zona_title">Explore by destination</h2>
+    <p class="section-sub" data-i18n="zona_sub">Select a zone and discover the available experiences.</p>
+  </div>
+
+  <!-- ZONA TABS -->
+  <div class="zone-tabs">
+    <button class="zone-tab" onclick="navigateToZona('zona-lisboa.html',event)">
+      <img src="https://lisboaaberta.cm-lisboa.pt/images/lisboa2.jpg" alt="Lisboa"/>
+      <div class="zone-tab-from" data-i18n="from_65">From €65</div>
+      <span>Lisboa</span>
+      <span class="zone-tab-arrow">→</span>
+    </button>
+    <button class="zone-tab" onclick="navigateToZona('zona-porto.html',event)">
+      <img src="https://images.unsplash.com/photo-1555881400-74d7acaacd8b?w=800&q=80" alt="Porto"/>
+      <div class="zone-tab-from" data-i18n="from_75">From €75</div>
+      <span>Porto</span>
+      <span class="zone-tab-arrow">→</span>
+    </button>
+    <button class="zone-tab" onclick="navigateToZona('zona-evora.html',event)">
+      <img src="https://portugal-magik.com/wp-content/uploads/2025/07/evora_portugal_magik_tours_1426305434.jpg" alt="Évora"/>
+      <div class="zone-tab-from" data-i18n="from_55">From €55</div>
+      <span>Évora</span>
+      <span class="zone-tab-arrow">→</span>
+    </button>
+    <button class="zone-tab" onclick="navigateToZona('zona-santarem.html',event)">
+      <img src="https://www.visitalentejo.pt/fotos/produtos/img_2730-pano_ie_15031885285d4c5d2e7822f.jpg" alt="Santarém"/>
+      <div class="zone-tab-from" data-i18n="from_45">From €45</div>
+      <span>Santarém</span>
+      <span class="zone-tab-arrow">→</span>
+    </button>
+    <button class="zone-tab" onclick="navigateToZona('zona-fatima.html',event)">
+      <img src="https://saboresdoribatejo.com/wp-content/uploads/2019/02/fatima.jpg" alt="Fátima"/>
+      <div class="zone-tab-from" data-i18n="from_50">From €50</div>
+      <span>Fátima</span>
+      <span class="zone-tab-arrow">→</span>
+    </button>
+    <button class="zone-tab" onclick="navigateToZona('zona-braga.html',event)">
+      <img src="https://b3946127.smushcdn.com/3946127/wp-content/uploads/2023/10/Braga-stairs-1024x683.jpg" alt="Braga"/>
+      <div class="zone-tab-from" data-i18n="from_60">From €60</div>
+      <span>Braga</span>
+      <span class="zone-tab-arrow">→</span>
+    </button>
+  </div>
+
+</section>
+
+<footer id="contacto">
+  <div class="footer-grid">
+    <div class="footer-brand">
+      <a href="#" class="footer-logo">Lusa <span>Soul</span></a>
+      <div class="footer-byline">by Lusa Soul DMA</div>
+      <p data-i18n="f_desc">Tours privados de qualidade em Portugal e Espanha.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Tours</h4>
+      <ul><li><a href="#">Lisboa</a></li><li><a href="#">Porto</a></li><li><a href="#">Sintra & Cascais</a></li><li><a href="#">Algarve</a></li></ul>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="nav_contact">Contacto</h4>
+      <ul><li><a href="#">📞 +351 910 000 000</a></li><li><a href="#">✉️ <span class="__cf_email__" data-cfemail="b9dedccbd8d5f9d5cccad8cad6ccd597c9cd">[email&#160;protected]</span></a></li><li><a href="#">📍 Lisboa, Portugal</a></li></ul>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>© 2026 Lusa Soul DMA. <span data-i18n="f_rights">Todos os direitos reservados.</span></span>
+    <span data-i18n="f_made">Feito com ♥ em Portugal</span>
+  </div>
+</footer>
+
+<div class="modal-overlay" id="modalOverlay" onclick="closeModalOutside(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <div class="section-label">✦ <span data-i18n="m_label">Reserva</span></div>
+        <div class="modal-title" id="modalTitle">Reservar</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label data-i18n="f_first">Nome</label><input type="text" id="fFirst" /></div>
+      <div class="form-group"><label data-i18n="f_last">Apelido</label><input type="text" id="fLast" /></div>
+    </div>
+    <div class="form-group"><label>Email</label><input type="email" id="fEmail" placeholder="email@exemplo.com" /></div>
+    <div class="form-group"><label data-i18n="f_phone">Telefone</label><input type="tel" id="fPhone" placeholder="+351 9XX XXX XXX" /></div>
+    <div class="form-row">
+      <div class="form-group"><label data-i18n="s_date">Data</label><input type="date" id="modalDate" /></div>
+      <div class="form-group"><label data-i18n="s_pax">Pessoas</label>
+        <select><option data-i18n="pax1">1 pessoa</option><option data-i18n="pax2">2 pessoas</option><option data-i18n="pax3">3–5 pessoas</option><option data-i18n="pax4">6+ pessoas</option></select>
+      </div>
+    </div>
+    <div class="form-group"><label data-i18n="f_svc">Serviço</label><input type="text" id="modalService" readonly style="cursor:default;opacity:.7" /></div>
+    <div class="form-group"><label data-i18n="f_notes">Notas</label><textarea rows="3" id="fNotes"></textarea></div>
+    <button class="form-submit" data-i18n="f_submit" onclick="submitForm()">Confirmar reserva →</button>
+  </div>
+</div>
+
+<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script>
+const T = {
+  pt:{
+    nav_tours:"Tours",nav_about:"Sobre",nav_contact:"Contacto",nav_cta:"Reservar",nav_register:"Register",nav_logout:"Sair",nav_back:"← Voltar",welcome_msg:"Bem-vindo, ",
+    hero_title:"Defina o seu ritmo.<br><em>Nós guiamos</em><br><em>o caminho.</em>",
+    hero_sub:"Portugal espera por si, sem pressas. Esqueça o stress e abrace o inexplorado com o máximo conforto. Garantimos o seu descanso, do primeiro encontro até ao destino mais recôndito.",
+    hero_btn1:"Ver tours",hero_badge:"+1.200 avaliações",
+    s_type:"Tipo",s_dest:"Destino",s_date:"Data",s_pax:"Pessoas",s_btn:"Pesquisar",
+    opt_private:"Tour privado",opt_group:"Tour em grupo",opt_city:"City tour",
+    pax1:"1 pessoa",pax2:"2 pessoas",pax3:"3–5 pessoas",pax4:"6+ pessoas",
+    stat1:"Clientes satisfeitos",stat2:"Destinos disponíveis",stat3:"Anos de experiência",stat4:"Avaliação média",
+    tours_eyebrow:"✦ Experiências",tours_title:"Tours em destaque",tours_sub:"Cada tour é cuidadosamente pensado para lhe dar o melhor de cada destino.",tours_all:"Ver todos →",
+    tag_pop:"Mais popular",tag_half:"Meio-dia",tag_full:"Dia inteiro",tag_wine:"Vinho",
+    t1_desc:"Alfama, Belém, Mosteiro dos Jerónimos e pastéis de nata. A essência da capital num único dia.",
+    t2_desc:"Palácios encantados, jardins românticos e o cabo mais ocidental da Europa num só tour privado.",
+    t3_desc:"Ribeira, caves de vinho do Porto e um cruzeiro pelo rio Douro. A experiência mais autêntica do Norte.",
+    per_p:"/ pessoa",book:"Reservar",
+    
+    
+    
+    
+    
+    f_desc:"Tours privados de qualidade em Portugal e Espanha.",
+    f_rights:"Todos os direitos reservados.",f_made:"Feito com ♥ em Portugal",
+    m_label:"Reserva",f_first:"Nome",f_last:"Apelido",f_phone:"Telefone / WhatsApp",f_svc:"Serviço",f_notes:"Notas adicionais",f_submit:"Confirmar reserva →",
+    alert:"Reserva enviada! Entraremos em contacto brevemente. Obrigado! 🙏"
+  ,zona_eyebrow:"✦ Experiências",zona_title:"Explore por destino",zona_sub:"Selecione uma zona e descubra as experiências disponíveis.",from_65:"a partir de €65",from_75:"a partir de €75",from_55:"a partir de €55",from_45:"a partir de €45",from_50:"a partir de €50",from_60:"a partir de €60",guest_confirm:"Para reservar precisa de criar uma conta gratuita. Ir para o login?",map_title:"✦ Onde operamos",map_legend:"Destinos com tours disponíveis"},
+  en:{
+    nav_tours:"Tours",nav_about:"About",nav_contact:"Contact",nav_cta:"Book now",nav_register:"Register",nav_logout:"Logout",nav_back:"← Back",welcome_msg:"Welcome, ",
+    hero_title:"Set your pace.<br><em>We guide</em><br><em>the way.</em>",
+    hero_sub:"Portugal awaits you, without the rush. Forget the stress and embrace the unexplored in complete comfort. We ensure your peace of mind, from the very first moment to the most remote destination.",
+    hero_btn1:"View tours",hero_badge:"+1,200 reviews",
+    s_type:"Type",s_dest:"Destination",s_date:"Date",s_pax:"People",s_btn:"Search",
+    opt_private:"Private tour",opt_group:"Group tour",opt_city:"City tour",
+    pax1:"1 person",pax2:"2 people",pax3:"3–5 people",pax4:"6+ people",
+    stat1:"Happy clients",stat2:"Destinations",stat3:"Years experience",stat4:"Average rating",
+    tours_eyebrow:"✦ Experiences",tours_title:"Featured tours",tours_sub:"Each tour is carefully crafted to give you the very best of each destination.",tours_all:"View all →",
+    tag_pop:"Most popular",tag_half:"Half day",tag_full:"Full day",tag_wine:"Wine",
+    t1_desc:"Alfama, Belém, Jerónimos Monastery and pastel de nata. The essence of Lisbon in a single day.",
+    t2_desc:"Enchanted palaces, romantic gardens and the westernmost cape of Europe in one private tour.",
+    t3_desc:"Ribeira, Port wine cellars and a cruise on the Douro river. The most authentic Northern experience.",
+    per_p:"/ person",book:"Book",
+    
+    
+    
+    
+    
+    f_desc:"Quality private tours in Portugal and Spain.",
+    f_rights:"All rights reserved.",f_made:"Made with ♥ in Portugal",
+    m_label:"Booking",f_first:"First name",f_last:"Last name",f_phone:"Phone / WhatsApp",f_svc:"Service",f_notes:"Additional notes",f_submit:"Confirm booking →",
+    alert:"Booking sent! We'll be in touch shortly. Thank you! 🙏"
+  ,zona_eyebrow:"✦ Experiences",zona_title:"Explore by destination",zona_sub:"Select a zone and discover the available experiences.",from_65:"From €65",from_75:"From €75",from_55:"From €55",from_45:"From €45",from_50:"From €50",from_60:"From €60",guest_confirm:"To book you need a free account. Go to login?",map_title:"✦ Where we operate",map_legend:"Destinations with available tours"},
+  fr:{
+    nav_tours:"Tours",nav_about:"À propos",nav_contact:"Contact",nav_cta:"Réserver",nav_register:"Register",nav_logout:"Déconnexion",nav_back:"← Retour",welcome_msg:"Bienvenue, ",
+    hero_title:"Définissez votre rythme.<br><em>Nous guidons</em><br><em>le chemin.</em>",
+    hero_sub:"Le Portugal vous attend, sans précipitation. Oubliez le stress et laissez-vous porter vers l'inexploré dans un confort absolu. Nous veillons à votre sérénité, du premier contact jusqu'à la destination la plus reculée.",
+    hero_btn1:"Voir les tours",hero_badge:"+1 200 avis",
+    s_type:"Type",s_dest:"Destination",s_date:"Date",s_pax:"Personnes",s_btn:"Rechercher",
+    opt_private:"Tour privé",opt_group:"Tour en groupe",opt_city:"City tour",
+    pax1:"1 personne",pax2:"2 personnes",pax3:"3–5 personnes",pax4:"6+ personnes",
+    stat1:"Clients satisfaits",stat2:"Destinations",stat3:"Ans d'expérience",stat4:"Note moyenne",
+    tours_eyebrow:"✦ Expériences",tours_title:"Tours à la une",tours_sub:"Chaque tour est soigneusement conçu pour vous offrir le meilleur de chaque destination.",tours_all:"Voir tout →",
+    tag_pop:"Le plus populaire",tag_half:"Demi-journée",tag_full:"Journée entière",tag_wine:"Vin",
+    t1_desc:"Alfama, Belém, Monastère des Hiéronymites et pastéis de nata. L'essence de Lisbonne en une journée.",
+    t2_desc:"Palais enchantés, jardins romantiques et le cap le plus occidental d'Europe en un seul tour privé.",
+    t3_desc:"Ribeira, caves de vin de Porto et une croisière sur le Douro. L'expérience la plus authentique du Nord.",
+    per_p:"/ pers.",book:"Réserver",
+    
+    
+    
+    
+    
+    f_desc:"Tours privés de qualité au Portugal et en Espagne.",
+    f_rights:"Tous droits réservés.",f_made:"Fait avec ♥ au Portugal",
+    m_label:"Réservation",f_first:"Prénom",f_last:"Nom",f_phone:"Téléphone / WhatsApp",f_svc:"Service",f_notes:"Notes supplémentaires",f_submit:"Confirmer la réservation →",
+    alert:"Réservation envoyée ! Nous vous contacterons sous peu. Merci ! 🙏"
+  ,zona_eyebrow:"✦ Expériences",zona_title:"Explorer par destination",zona_sub:"Sélectionnez une zone et découvrez les expériences disponibles.",from_65:"À partir de €65",from_75:"À partir de €75",from_55:"À partir de €55",from_45:"À partir de €45",from_50:"À partir de €50",from_60:"À partir de €60",guest_confirm:"Pour réserver vous avez besoin d'un compte gratuit. Aller à la connexion?",map_title:"✦ Où nous opérons",map_legend:"Destinations avec des tours disponibles"},
+  es:{
+    nav_tours:"Tours",nav_about:"Sobre nosotros",nav_contact:"Contacto",nav_cta:"Reservar",nav_register:"Register",nav_logout:"Cerrar sesión",nav_back:"← Volver",welcome_msg:"Bienvenido, ",
+    hero_title:"Marca tu ritmo.<br><em>Nosotros guiamos</em><br><em>el camino.</em>",
+    hero_sub:"Portugal te espera, sin prisas. Olvida el estrés y abraza lo inexplorado con el máximo confort. Garantizamos tu tranquilidad, desde el primer encuentro hasta el destino más recóndito.",
+    hero_btn1:"Ver tours",hero_badge:"+1.200 reseñas",
+    s_type:"Tipo",s_dest:"Destino",s_date:"Fecha",s_pax:"Personas",s_btn:"Buscar",
+    opt_private:"Tour privado",opt_group:"Tour en grupo",opt_city:"City tour",
+    pax1:"1 persona",pax2:"2 personas",pax3:"3–5 personas",pax4:"6+ personas",
+    stat1:"Clientes satisfechos",stat2:"Destinos disponibles",stat3:"Años de experiencia",stat4:"Valoración media",
+    tours_eyebrow:"✦ Experiencias",tours_title:"Tours destacados",tours_sub:"Cada tour está cuidadosamente diseñado para ofrecerte lo mejor de cada destino.",tours_all:"Ver todos →",
+    tag_pop:"Más popular",tag_half:"Medio día",tag_full:"Día completo",tag_wine:"Vino",
+    t1_desc:"Alfama, Belém, Monasterio de los Jerónimos y pastéis de nata. La esencia de Lisboa en un solo día.",
+    t2_desc:"Palacios encantados, jardines románticos y el cabo más occidental de Europa en un tour privado.",
+    t3_desc:"Ribeira, bodegas de vino de Oporto y crucero por el Duero. La experiencia más auténtica del Norte.",
+    per_p:"/ persona",book:"Reservar",
+    
+    
+    
+    
+    
+    f_desc:"Tours privados y traslados de calidad en Portugal y España.",
+    f_rights:"Todos los derechos reservados.",f_made:"Hecho con ♥ en Portugal",
+    m_label:"Reserva",f_first:"Nombre",f_last:"Apellido",f_phone:"Teléfono / WhatsApp",f_svc:"Servicio",f_notes:"Notas adicionales",f_submit:"Confirmar reserva →",
+    alert:"¡Reserva enviada! Nos pondremos en contacto pronto. ¡Gracias! 🙏"
+  ,zona_eyebrow:"✦ Experiencias",zona_title:"Explorar por destino",zona_sub:"Seleccione una zona y descubra las experiencias disponibles.",from_65:"Desde €65",from_75:"Desde €75",from_55:"Desde €55",from_45:"Desde €45",from_50:"Desde €50",from_60:"Desde €60",guest_confirm:"Para reservar necesita una cuenta gratuita. ¿Ir al login?",map_title:"✦ Dónde operamos",map_legend:"Destinos con tours disponibles"},
+  de:{
+    nav_tours:"Touren",nav_about:"Über uns",nav_contact:"Kontakt",nav_cta:"Buchen",nav_register:"Register",nav_logout:"Abmelden",nav_back:"← Zurück",welcome_msg:"Willkommen, ",
+    hero_title:"Bestimmen Sie Ihr Tempo.<br><em>Wir zeigen</em><br><em>den Weg.</em>",
+    hero_sub:"Portugal wartet auf Sie – ganz ohne Eile. Vergessen Sie den Stress und entdecken Sie das Unbekannte in höchstem Komfort. Wir sorgen für Ihre Ruhe, vom ersten Moment bis zum entlegensten Ziel.",
+    hero_btn1:"Touren ansehen",hero_badge:"+1.200 Bewertungen",
+    s_type:"Typ",s_dest:"Ziel",s_date:"Datum",s_pax:"Personen",s_btn:"Suchen",
+    opt_private:"Private Tour",opt_group:"Gruppenreise",opt_city:"Stadtrundfahrt",
+    pax1:"1 Person",pax2:"2 Personen",pax3:"3–5 Personen",pax4:"6+ Personen",
+    stat1:"Zufriedene Kunden",stat2:"Reiseziele",stat3:"Jahre Erfahrung",stat4:"Durchschnittsbewertung",
+    tours_eyebrow:"✦ Erlebnisse",tours_title:"Ausgewählte Touren",tours_sub:"Jede Tour ist sorgfältig gestaltet, um Ihnen das Beste jedes Reiseziels zu bieten.",tours_all:"Alle anzeigen →",
+    tag_pop:"Beliebteste",tag_half:"Halbtag",tag_full:"Ganztag",tag_wine:"Wein",
+    t1_desc:"Alfama, Belém, Hieronymuskloster und Pastéis de Nata. Das Beste von Lissabon an einem Tag.",
+    t2_desc:"Verzauberte Paläste, romantische Gärten und das westlichste Kap Europas auf einer privaten Tour.",
+    t3_desc:"Ribeira, Portwein-Keller und Flusskreuzfahrt auf dem Douro. Das authentischste Erlebnis des Nordens.",
+    per_p:"/ Person",book:"Buchen",
+    
+    
+    
+    
+    
+    f_desc:"Hochwertige private Touren und Transfers in Portugal und Spanien.",
+    f_rights:"Alle Rechte vorbehalten.",f_made:"Mit ♥ in Portugal gemacht",
+    m_label:"Buchung",f_first:"Vorname",f_last:"Nachname",f_phone:"Telefon / WhatsApp",f_svc:"Dienstleistung",f_notes:"Zusätzliche Hinweise",f_submit:"Buchung bestätigen →",
+    alert:"Buchung gesendet! Wir melden uns bald. Danke! 🙏"
+  ,zona_eyebrow:"✦ Erlebnisse",zona_title:"Nach Reiseziel erkunden",zona_sub:"Wählen Sie eine Zone und entdecken Sie die verfügbaren Erlebnisse.",from_65:"Ab €65",from_75:"Ab €75",from_55:"Ab €55",from_45:"Ab €45",from_50:"Ab €50",from_60:"Ab €60",guest_confirm:"Zum Buchen benötigen Sie ein kostenloses Konto. Zum Login?",map_title:"✦ Wo wir tätig sind",map_legend:"Reiseziele mit verfügbaren Touren"},
+  ar:{
+    nav_tours:"الجولات",nav_about:"من نحن",nav_contact:"اتصل بنا",nav_cta:"احجز الآن",
+    hero_title:"حدّد إيقاعك.<br><em>نحن نقود</em><br>الطريق.",
+    hero_sub:"البرتغال تنتظرك، بلا عجلة. انسَ التوتر واحتضن المجهول بأقصى درجات الراحة. نضمن لك الطمأنينة، من اللحظة الأولى حتى أبعد وجهة.",
+    hero_btn1:"عرض الجولات",hero_badge:"+١٢٠٠ تقييم",
+    s_type:"النوع",s_dest:"الوجهة",s_date:"التاريخ",s_pax:"الأشخاص",s_btn:"بحث",
+    opt_private:"جولة خاصة",opt_group:"جولة جماعية",opt_city:"جولة المدينة",
+    pax1:"شخص واحد",pax2:"شخصان",pax3:"٣–٥ أشخاص",pax4:"٦+ أشخاص",
+    stat1:"عملاء سعداء",stat2:"وجهة متاحة",stat3:"سنوات خبرة",stat4:"متوسط التقييم",
+    tours_eyebrow:"✦ تجارب",tours_title:"جولات مميزة",tours_sub:"كل جولة مصممة بعناية لتمنحك أفضل ما تقدمه كل وجهة.",tours_all:"عرض الكل ←",
+    tag_pop:"الأكثر شعبية",tag_half:"نصف يوم",tag_full:"يوم كامل",tag_wine:"نبيذ",
+    t1_desc:"ألفاما، بيليم، دير جيرونيموس وحلوى باستيل دي ناتا. جوهر لشبونة في يوم واحد.",
+    t2_desc:"قصور ساحرة وحدائق رومانسية وأقصى نقطة غربية في أوروبا في جولة خاصة واحدة.",
+    t3_desc:"ريبيرا وكهوف نبيذ بورتو ورحلة بحرية عبر نهر دويرو. التجربة الأصيلة في الشمال.",
+    per_p:"/ شخص",book:"احجز",
+    
+    
+    
+    
+    
+    f_desc:"جولات خاصة وخدمات نقل عالية الجودة في البرتغال وإسبانيا.",
+    f_rights:"جميع الحقوق محفوظة.",f_made:"صُنع بـ ♥ في البرتغال",
+    m_label:"الحجز",f_first:"الاسم الأول",f_last:"اسم العائلة",f_phone:"هاتف / واتساب",f_svc:"الخدمة",f_notes:"ملاحظات إضافية",f_submit:"تأكيد الحجز ←",
+    alert:"تم إرسال الحجز! سنتواصل معك قريباً. شكراً! 🙏"
+  ,guest_confirm:"للحجز تحتاج إلى حساب مجاني. الذهاب لتسجيل الدخول؟",zona_eyebrow:"✦ التجارب",zona_title:"استكشف حسب الوجهة",zona_sub:"اختر منطقة واكتشف التجارب المتاحة.",from_65:"من €65",from_75:"من €75",from_55:"من €55",from_45:"من €45",from_50:"من €50",from_60:"من €60",map_title:"✦ أين نعمل",map_legend:"وجهات بجولات متاحة",nav_back:"→ رجوع",nav_logout:"تسجيل الخروج",nav_register:"تسجيل",welcome_msg:"مرحباً، "}
+};
+
+let lang = 'pt', theme = 'light';
+
+
+function toggleLangMenu(e){
+  e.stopPropagation();
+  document.getElementById('langDropdown').classList.toggle('open');
+}
+document.addEventListener('click',function(){
+  var dd=document.getElementById('langDropdown');
+  if(dd)dd.classList.remove('open');
+});
+function _updateLangUI(l){
+  var flags={en:'EN',pt:'PT',fr:'FR',de:'DE',ar:'AR',es:'ES'};
+  var btn=document.getElementById('langBtn');
+  if(btn)btn.textContent='🌐 '+(flags[l]||'EN');
+  document.querySelectorAll('.lang-option').forEach(function(o){
+    var m=o.getAttribute('onclick').match(/'([^']+)'/);
+    o.classList.toggle('active',m&&m[1]===l);
+  });
+  var dd=document.getElementById('langDropdown');
+  if(dd)dd.classList.remove('open');
+}
+
+function setLang(l) {
+  lang = l;
+  localStorage.setItem('lusaSoulLang', l);
+  document.documentElement.lang = l;
+  const isRTL = l === 'ar';
+  document.documentElement.dir = isRTL ? 'rtl' : 'ltr';
+  const t = T[l];
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.dataset.i18n;
+    if (t[k] != null) el.textContent = t[k];
+  });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => {
+    const k = el.dataset.i18nHtml;
+    if (t[k] != null) el.innerHTML = t[k];
+  });
+  // update dynamic nav buttons
+  const gBtn = document.getElementById('guest-register-btn');
+  const bBtn = document.getElementById('btn-back-nav');
+  const cta  = document.getElementById('nav-cta-btn');
+  if (gBtn) gBtn.textContent = t.nav_register || 'Register free';
+  if (bBtn) bBtn.textContent = t.nav_back || '← Back';
+  if (cta && cta.dataset.mode === 'logout') cta.textContent = t.nav_logout || 'Logout';
+  
+  // update dropdown UI
+  var flags={en:'EN',pt:'PT',fr:'FR',de:'DE',ar:'AR',es:'ES'};
+  var btn = document.getElementById('langBtn');
+  if (btn) btn.textContent = '🌐 ' + (flags[l]||'EN');
+  document.querySelectorAll('.lang-option').forEach(function(o) {
+    var m = o.getAttribute('onclick').match(/'([^']+)'/);
+    var v = m ? m[1] : '';
+    o.classList.toggle('active', v === l);
+  });
+  var dd = document.getElementById('langDropdown');
+  if (dd) dd.classList.remove('open');
+}
+
+function toggleTheme() {
+  theme = theme === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('lusaSoulTheme', theme);
+  document.getElementById('themeBtn').textContent = theme === 'light' ? '🌙' : '☀️';
+}
+
+async function openModal(name, price) {
+  // Verificar sessão
+  const { data: { session } } = await sb.auth.getSession();
+  const isGuest = sessionStorage.getItem('guest') === '1';
+
+  if (!session && !isGuest) {
+    window.location.href = 'login.html'; return;
+  }
+  if (isGuest && !session) {
+    var _ct = (T[lang]||T['en']); if (!confirm(_ct.guest_confirm||'To book, you need a free account.')) return;
+    window.location.href = 'login.html'; return;
+  }
+
+  // Pré-preencher com dados do cliente
+  if (session && session.user) {
+    const meta = session.user.user_metadata || {};
+    document.getElementById('fFirst').value  = meta.nome    || '';
+    document.getElementById('fLast').value   = meta.apelido || '';
+    document.getElementById('fEmail').value  = session.user.email || '';
+    document.getElementById('fPhone').value  = meta.telefone || '';
+    // Campos readonly se já preenchidos
+    ['fFirst','fLast','fEmail','fPhone'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el.value) { el.readOnly = true; el.style.opacity = '.75'; }
+    });
+  }
+
+  document.getElementById('modalTitle').textContent = name || T[lang].m_label;
+  document.getElementById('modalService').value = price ? `${name} — ${price}` : name;
+  document.getElementById('modalOverlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function openModalFromSearch() {
+  const type = document.getElementById('s-type');
+  const dest = document.getElementById('s-dest').value;
+  openModal(`${type.options[type.selectedIndex].text} — ${dest}`, '');
+  const d = document.getElementById('s-date').value;
+  if (d) document.getElementById('modalDate').value = d;
+}
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('open');
+  document.body.style.overflow = '';
+}
+function closeModalOutside(e) { if (e.target.id === 'modalOverlay') closeModal(); }
+function submitForm() { alert(T[lang].f_submit_ok || 'Reserva enviada!'); closeModal(); }
+</script>
+
+<!-- CUSTOM CURSOR -->
+<div id="cursor-trail"></div>
+<div id="cursor-dot"></div>
+<div id="cursor-wrap">
+  <!-- COMPASS (default) -->
+  <div id="cursor-compass" class="cur-icon active">
+    <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="24" cy="24" r="22" class="compass-ring"/>
+      <line x1="24" y1="2" x2="24" y2="7" class="compass-tick"/>
+      <line x1="24" y1="41" x2="24" y2="46" class="compass-tick"/>
+      <line x1="2" y1="24" x2="7" y2="24" class="compass-tick"/>
+      <line x1="41" y1="24" x2="46" y2="24" class="compass-tick"/>
+      <text x="24" y="12.5" text-anchor="middle" font-size="5.5" class="compass-label-main" font-family="sans-serif" font-weight="bold">N</text>
+      <text x="24" y="40.5" text-anchor="middle" font-size="5" class="compass-label-muted" font-family="sans-serif">S</text>
+      <text x="38.5" y="25.5" text-anchor="middle" font-size="5" class="compass-label-muted" font-family="sans-serif">E</text>
+      <text x="9.5" y="25.5" text-anchor="middle" font-size="5" class="compass-label-muted" font-family="sans-serif">O</text>
+      <g id="needle">
+        <polygon points="24,9 27,20 24,18 21,20" class="compass-needle-n"/>
+        <polygon points="24,39 27,28 24,30 21,28" class="compass-needle-s"/>
+        <rect x="23" y="18" width="2" height="12" class="compass-needle-n" opacity=".6"/>
+      </g>
+      <circle cx="24" cy="24" r="2.5" class="compass-center-bg"/>
+      <circle cx="24" cy="24" r="1" class="compass-center-dot"/>
+    </svg>
+  </div>
+
+  <!-- ÂNCORA — botões CTA / reservar -->
+  <div id="cursor-anchor" class="cur-icon">
+    <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="24" cy="14" r="5"/>
+      <line x1="24" y1="19" x2="24" y2="38"/>
+      <path d="M14 28 C14 38 34 38 34 28"/>
+      <line x1="14" y1="28" x2="10" y2="28"/>
+      <line x1="34" y1="28" x2="38" y2="28"/>
+    </svg>
+  </div>
+
+  <!-- AVIÃO — cards de tour -->
+  <div id="cursor-plane" class="cur-icon">
+    <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" fill="#ffffff">
+      <path d="M40 20 L28 22 L20 10 L16 10 L20 22 L10 24 L8 20 L5 20 L7 26 L5 32 L8 32 L10 28 L20 30 L16 42 L20 42 L28 30 L40 32 C43 32 44 30 44 26 C44 22 43 20 40 20Z" opacity=".9"/>
+    </svg>
+  </div>
+  <!-- LUPA — inputs / selects -->
+  <div id="cursor-search" class="cur-icon">
+    <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round">
+      <circle cx="21" cy="21" r="12"/>
+      <line x1="30" y1="30" x2="41" y2="41"/>
+    </svg>
+  </div>
+
+  <!-- CRUZ — fechar modal -->
+  <div id="cursor-close" class="cur-icon">
+    <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round">
+      <line x1="14" y1="14" x2="34" y2="34"/>
+      <line x1="34" y1="14" x2="14" y2="34"/>
+    </svg>
+  </div>
+
+  <!-- SETA DIAGONAL — links nav / externos -->
+  <div id="cursor-arrow" class="cur-icon">
+    <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="14" y1="34" x2="34" y2="14"/>
+      <polyline points="20,14 34,14 34,28"/>
+    </svg>
+  </div>
+</div>
+
+<script>
+const curWrap=document.getElementById('cursor-wrap');
+const dot=document.getElementById('cursor-dot');
+const needle=document.getElementById('needle');
+const trail=document.getElementById('cursor-trail');
+
+const ICONS={
+  compass:document.getElementById('cursor-compass'),
+  anchor:document.getElementById('cursor-anchor'),
+  plane:document.getElementById('cursor-plane'),
+  search:document.getElementById('cursor-search'),
+  close:document.getElementById('cursor-close'),
+  arrow:document.getElementById('cursor-arrow'),
+};
+
+let mx=-200,my=-200,cx=-200,cy=-200;
+let angle=0,targetAngle=0,lastX=-200,lastY=-200;
+let speed=0,lastTrail=0,currentIcon='compass';
+
+function setIcon(n){
+  if(!ICONS[n]||n===currentIcon)return;
+  if(ICONS[currentIcon])ICONS[currentIcon].classList.remove('active');
+  ICONS[n].classList.add('active');
+  currentIcon=n;
+}
+
+function detectIcon(e){
+  const el=document.elementFromPoint(e.clientX,e.clientY);
+  if(!el)return setIcon('compass');
+  if(el.closest('.modal-close'))return setIcon('close');
+  if(el.closest('input,select,textarea'))return setIcon('search');
+  if(el.closest('.tour-book,.btn-primary,.form-submit,.nav-cta'))return setIcon('anchor');
+  if(el.closest('.tour-card,.zone-tab'))return setIcon('plane');
+  if(el.closest('a,button'))return setIcon('arrow');
+  return setIcon('compass');
+}
+
+document.addEventListener('mousemove',function(e){
+  var dx=e.clientX-lastX,dy=e.clientY-lastY;
+  if(lastX!==-200){speed=Math.sqrt(dx*dx+dy*dy);if(speed>1.5)targetAngle=Math.atan2(dy,dx)*180/Math.PI+90;}
+  lastX=mx=e.clientX;lastY=my=e.clientY;
+  var now=Date.now();
+  if(now-lastTrail>35&&speed>2){
+    lastTrail=now;
+    var p=document.createElement('div');
+    var sz=3+Math.random()*4;
+    var angle2=Math.random()*360;
+    var dist=6+Math.random()*10;
+    var ox2=mx+(Math.cos(angle2*Math.PI/180)*dist);
+    var oy2=my+(Math.sin(angle2*Math.PI/180)*dist);
+    p.style.cssText='position:fixed;pointer-events:none;z-index:9997;left:'+ox2+'px;top:'+oy2+'px;width:'+sz+'px;height:'+sz+'px;border-radius:50%;background:rgba(200,169,110,'+(0.5+Math.random()*0.5)+');transform:translate(-50%,-50%) scale(1);transition:transform 500ms ease,opacity 500ms ease;opacity:1;';
+    document.body.appendChild(p);
+    requestAnimationFrame(function(){p.style.transform='translate(-50%,-50%) scale(0)';p.style.opacity='0';});
+    setTimeout(function(){p.remove();},520);
+  }
+  detectIcon(e);
+});
+
+document.addEventListener('mouseleave',function(){mx=-200;my=-200;});
+
+function animate(){
+  dot.style.left=mx+'px';dot.style.top=my+'px';
+  cx+=(mx-cx)*0.12;cy+=(my-cy)*0.12;
+  curWrap.style.left=cx+'px';curWrap.style.top=cy+'px';
+  var diff=targetAngle-angle;
+  while(diff>180)diff-=360;while(diff<-180)diff+=360;
+  angle+=diff*0.08;
+  if(needle)needle.setAttribute('transform','rotate('+angle+' 24 24)');
+  var s=1+Math.min(speed,30)/120;
+  curWrap.style.transform='translate(-50%,-50%) scale('+s+')';
+  speed*=0.85;
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+
+
+<script>
+// ── HERO SLIDESHOW ──────────────────────────────────────────────
+const SLIDES = [
+  { url: 'https://lisboaaberta.cm-lisboa.pt/images/lisboa2.jpg', caption: 'Lisboa' },
+  { url: 'https://wildwalkerstours.com/wp-content/uploads/2025/09/A-Joyful-Daytrip-from-Lisbon-to-Sintra.webp', caption: 'Sintra' },
+  { url: 'https://www.sintra-portugal.com/Images/650px/quinta-da-regaleira-sintra-4.jpg', caption: 'Sintra — Quinta da Regaleira' },
+  { url: 'https://cdn-imgix.headout.com/media/images/80290499993faf4d4477413f42f00e66-Belem%20tower.jpg?auto=format&w=1200&h=800&q=90&fit=crop', caption: 'Torre de Belém' },
+  { url: 'https://saboresdoribatejo.com/wp-content/uploads/2019/02/fatima.jpg', caption: 'Santuário de Fátima' },
+  { url: 'https://portugal-magik.com/wp-content/uploads/2025/07/evora_portugal_magik_tours_1426305434.jpg', caption: 'Évora' },
+  { url: 'https://b3946127.smushcdn.com/3946127/wp-content/uploads/2023/10/Braga-stairs-1024x683.jpg', caption: 'Braga' },
+  { url: 'https://www.visitalentejo.pt/fotos/produtos/img_2730-pano_ie_15031885285d4c5d2e7822f.jpg', caption: 'Évora — Capela dos Ossos' },
+  { url: 'https://i.ibb.co/Qp6kRFp/imagem.png', caption: 'Boca do Inferno' },
+  { url: 'https://images.unsplash.com/photo-1555881400-74d7acaacd8b?w=800&q=80', caption: 'Porto' },
+];
+
+const slideshow = document.getElementById('heroSlideshow');
+const dotsContainer = document.getElementById('heroSliderDots');
+let currentSlide = 0;
+
+// Build slides
+const slideEls = SLIDES.map((s, i) => {
+  const el = document.createElement('div');
+  el.className = 'hero-slide' + (i === 0 ? ' active' : '');
+  el.style.backgroundImage = `url(${s.url})`;
+  el.innerHTML = `<div class="hero-slide-overlay"></div><div class="hero-slide-caption">${s.caption}</div>`;
+  slideshow.insertBefore(el, dotsContainer);
+  return el;
+});
+
+// Build dots (max 8 visible to avoid clutter)
+const dotEls = SLIDES.map((_, i) => {
+  const d = document.createElement('div');
+  d.className = 'hero-slide-dot' + (i === 0 ? ' active' : '');
+  if (i < 8) dotsContainer.appendChild(d);
+  return d;
+});
+
+function goTo(n) {
+  slideEls[currentSlide].classList.remove('active');
+  if (dotEls[currentSlide]) dotEls[currentSlide].classList.remove('active');
+  currentSlide = (n + SLIDES.length) % SLIDES.length;
+  slideEls[currentSlide].classList.add('active');
+  if (dotEls[currentSlide]) dotEls[currentSlide].classList.add('active');
+}
+
+// Auto-advance every 5s, reset on manual nav
+let autoTimer = setInterval(() => goTo(currentSlide + 1), 5000);
+function goToManual(n) {
+  clearInterval(autoTimer);
+  goTo(n);
+  autoTimer = setInterval(() => goTo(currentSlide + 1), 5000);
+}
+// make dots clickable
+dotEls.forEach((d, i) => { d.style.cursor = 'pointer'; d.addEventListener('click', () => goToManual(i)); });
+// arrows also reset timer
+document.querySelector('.hs-prev').addEventListener('click', () => goToManual(currentSlide - 1));
+document.querySelector('.hs-next').addEventListener('click', () => goToManual(currentSlide + 1));
+
+// Parallax on mouse move — only when inside hero zone
+const heroSection = document.querySelector('.hero');
+document.addEventListener('mousemove', e => {
+  if (!heroSection) return;
+  const rect = heroSection.getBoundingClientRect();
+  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
+  const nx = (e.clientX - rect.left) / rect.width - 0.5;
+  const ny = (e.clientY - rect.top) / rect.height - 0.5;
+  slideEls.forEach(sl => {
+    sl.style.transform = `scale(1.07) translate(${nx * -20}px, ${ny * -12}px)`;
+  });
+});
+</script>
+
+
+
+<script>
+const today = new Date().toISOString().split('T')[0];
+document.querySelectorAll('input[type=date]').forEach(i => i.min = today);
+setLang(localStorage.getItem('lusaSoulLang') || 'en');
+</script>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── LEAFLET MAP ─────────────────────────────────────────────────
+(function() {
+  const mapEl = document.getElementById('leafletMap');
+  if (!mapEl) return;
+
+  const map = L.map('leafletMap', {
+    center: [39.6, -8.1],
+    zoom: 6,
+    zoomControl: true,
+    scrollWheelZoom: false,
+    attributionControl: false,
+  });
+
+  // Tile layer com estilo suave / neutro
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', {
+    maxZoom: 10, minZoom: 5,
+  }).addTo(map);
+
+  // Destinos com coordenadas reais
+  const DESTINATIONS = [
+    { name: 'Braga',          lat: 41.545, lng: -8.426 },
+    { name: 'Porto',          lat: 41.157, lng: -8.629 },
+    { name: 'Lisboa',         lat: 38.717, lng: -9.142 },
+    { name: 'Sintra',         lat: 38.797, lng: -9.390 },
+    { name: 'Fátima',         lat: 39.627, lng: -8.674 },
+    { name: 'Évora',          lat: 38.571, lng: -7.909 },
+  ];
+
+  DESTINATIONS.forEach((d, i) => {
+    const icon = L.divIcon({
+      className: '',
+      html: `<div class="leaflet-pin-wrap">
+               <div style="position:relative;display:flex;align-items:center;justify-content:center;">
+                 <div class="leaflet-pin-pulse" style="animation-delay:${i * 0.35}s"></div>
+                 <div class="leaflet-pin-dot"></div>
+               </div>
+               <div class="leaflet-pin-label">${d.name}</div>
+             </div>`,
+      iconSize: [80, 48],
+      iconAnchor: [40, 14],
+    });
+    L.marker([d.lat, d.lng], { icon, interactive: false }).addTo(map);
+  });
+
+  // Desabilitar cursor nativo no mapa (manter bússola)
+  mapEl.style.cursor = 'none';
+})();
+</script>
+
+
+<script>
+// ── SUPABASE AUTH ──────────────────────────────────────────────
+const { createClient } = supabase;
+const sb = createClient("https://obrrqowycmrllqqnfcsm.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9icnJxb3d5Y21ybGxxcW5mY3NtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5Mjg3MzEsImV4cCI6MjA4ODUwNDczMX0.rdU0XbnSlZJV47SRQLpm0vGQrhsAG9N9T4q_Arv14OI");
+
+async function initAuth() {
+  const { data: { session } } = await sb.auth.getSession();
+  applySession(session);
+  sb.auth.onAuthStateChange((_e, session) => applySession(session));
+}
+
+function applySession(session) {
+  const welcome = document.getElementById("user-welcome");
+  const cta     = document.getElementById("nav-cta-btn");
+  const guestBtn = document.getElementById("guest-register-btn");
+  const backBtn  = document.getElementById("btn-back-nav");
+  const isGuest  = sessionStorage.getItem('guest') === '1';
+
+  if (session && session.user) {
+    const meta = session.user.user_metadata;
+    const nome = meta && meta.nome ? meta.nome : session.user.email.split("@")[0];
+    welcome.textContent = T[lang] ? (T[lang].welcome_msg || "Welcome, ") + nome : "Welcome, " + nome;
+    welcome.style.display = "block";
+    cta.textContent = T[lang] ? (T[lang].nav_logout || "Logout") : "Logout";
+    cta.dataset.mode = "logout";
+    if (guestBtn) guestBtn.style.display = "none";
+    if (backBtn) backBtn.style.display = "none";
+  } else if (isGuest) {
+    welcome.style.display = "none";
+    cta.style.display = "none";
+    if (guestBtn) guestBtn.style.display = "inline-flex";
+    if (backBtn) backBtn.style.display = "inline-flex";
+  } else {
+    welcome.style.display = "none";
+    cta.textContent = T[lang] ? (T[lang].nav_cta || "Book") : "Book";
+    cta.dataset.mode = "reservar";
+    if (guestBtn) guestBtn.style.display = "none";
+    if (backBtn) backBtn.style.display = "none";
+  }
+}
+
+async function navCtaClick() {
+  const cta = document.getElementById("nav-cta-btn");
+  if (cta.dataset.mode === "logout") {
+    await sb.auth.signOut();
+    window.location.href = "login.html";
+  } else {
+    openModal("","");
+  }
+}
+
+initAuth();
+</script>
+
+
+
+<div id="trans-overlay" style="position:fixed;inset:0;z-index:9990;pointer-events:none;overflow:hidden"><canvas id="t-canvas"></canvas></div>
+</body>
+</html>

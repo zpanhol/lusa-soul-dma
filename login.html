@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Lusa Soul — Enter</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; cursor: none !important; }
+:root, [data-theme="dark"] {
+  --bg: #0e0c0a; --ink: #f0ece4; --accent: #c8a96e; --muted: #7a7570;
+  --card: rgba(14,12,10,.78); --border: rgba(255,255,255,.12);
+  --input-bg: rgba(255,255,255,.07); --gold-glow: rgba(200,169,110,.2);
+  --overlay: rgba(10,8,6,.6);
+}
+[data-theme="light"] {
+  --bg: #f7f4ef; --ink: #1a1814; --accent: #8a6420; --muted: #5c5650;
+  --card: rgba(247,244,239,.88); --border: rgba(0,0,0,.12);
+  --input-bg: rgba(255,255,255,.75); --gold-glow: rgba(138,100,32,.15);
+  --overlay: rgba(247,244,239,.52);
+}
+html, body { width:100%; height:100%; overflow:hidden; }
+body { font-family:"DM Sans",sans-serif; color:var(--ink); transition:color .3s; }
+
+/* ── BG ── */
+#bg-slides { position:fixed; inset:0; z-index:0; }
+.bg-slide { position:absolute; inset:0; background-size:cover; background-position:center; opacity:0; transition:opacity 2s ease; filter:blur(14px) brightness(.65); transform:scale(1.07); }
+.bg-slide.active { opacity:1; }
+#bg-overlay { position:fixed; inset:0; z-index:1; background:var(--overlay); transition:background .4s; }
+#bg-grain { position:fixed; inset:0; z-index:2; pointer-events:none; opacity:.45;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E"); }
+
+/* ── TOP BAR ── */
+.top-bar { position:fixed; top:0; left:0; right:0; z-index:20; padding:1.4rem 2rem; display:flex; align-items:center; justify-content:space-between; }
+.logo { font-family:"Playfair Display",serif; font-size:1.3rem; color:var(--ink); letter-spacing:.04em; text-decoration:none; }
+.logo em { color:var(--accent); font-style:italic; }
+.top-controls { display:flex; align-items:center; gap:.7rem; }
+.theme-toggle, .lang-btn {
+  background:var(--card); border:1px solid var(--border); border-radius:2rem;
+  padding:.38rem .85rem; font-size:.75rem; color:var(--ink); backdrop-filter:blur(8px);
+  transition:background .2s, color .2s; font-family:"DM Sans",sans-serif; letter-spacing:.04em;
+}
+.theme-toggle:hover, .lang-btn:hover { background:var(--accent); color:#1a1814; }
+
+/* ── LANG DROPDOWN ── */
+.lang-wrap { position:relative; }
+.lang-dropdown {
+  position:absolute; top:calc(100% + .5rem); right:0;
+  background:var(--card); border:1px solid var(--border); border-radius:.8rem;
+  backdrop-filter:blur(20px); overflow:hidden;
+  opacity:0; transform:translateY(-6px) scale(.97);
+  pointer-events:none; transition:opacity .2s, transform .2s;
+  min-width:140px; z-index:100;
+}
+.lang-dropdown.open { opacity:1; transform:translateY(0) scale(1); pointer-events:all; }
+.lang-option {
+  display:block; width:100%; padding:.6rem 1rem; font-size:.78rem;
+  text-align:left; background:none; border:none; color:var(--ink);
+  font-family:"DM Sans",sans-serif; transition:background .15s;
+}
+.lang-option:hover { background:rgba(200,169,110,.15); }
+.lang-option.active { color:var(--accent); }
+
+/* ── PAGE ── */
+.page { position:relative; z-index:10; width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:1.5rem; }
+
+/* ── CARD ── */
+.card {
+  background:var(--card); border:1px solid var(--border); border-radius:1.8rem;
+  padding:2.8rem 2.4rem 2.2rem; width:100%; max-width:440px;
+  backdrop-filter:blur(32px); -webkit-backdrop-filter:blur(32px);
+  box-shadow:0 32px 90px rgba(0,0,0,.4); transition:background .3s, border-color .3s;
+}
+.card-logo { font-family:"Playfair Display",serif; font-size:1.65rem; color:var(--ink); text-align:center; margin-bottom:.3rem; }
+.card-logo em { color:var(--accent); font-style:italic; }
+.card-sub { text-align:center; font-size:.73rem; color:var(--muted); letter-spacing:.12em; text-transform:uppercase; margin-bottom:2.6rem; }
+
+/* ── TWO CHOICES ── */
+.choices { display:flex; flex-direction:column; gap:1rem; margin-bottom:1.6rem; }
+
+.choice-btn {
+  position:relative; overflow:hidden;
+  width:100%; border-radius:1rem; border:none; padding:0;
+  transition:transform .2s, box-shadow .2s;
+}
+.choice-btn:hover { transform:translateY(-2px); }
+.choice-btn.primary { box-shadow:0 12px 40px rgba(200,169,110,.28); }
+.choice-btn.register .choice-inner { background:rgba(200,169,110,.12); border:1px solid rgba(200,169,110,.25); }
+.choice-btn.register .choice-title { color:var(--accent); }
+.choice-btn.register .choice-desc { color:var(--muted); }
+.choice-btn.register .choice-arrow { color:var(--accent); }
+.choice-btn.register .choice-icon { background:rgba(200,169,110,.12); color:var(--accent); }
+[data-theme="light"] .choice-btn.register .choice-title { color:var(--accent); }
+.choice-btn.secondary { box-shadow:0 8px 30px rgba(0,0,0,.2); }
+
+.choice-inner {
+  display:flex; align-items:center; gap:1rem;
+  padding:1.1rem 1.4rem; position:relative; z-index:1;
+}
+.choice-btn.primary .choice-inner { background:var(--accent); }
+.choice-btn.secondary .choice-inner {
+  background:var(--input-bg); border:1px solid var(--border); border-radius:1rem;
+  backdrop-filter:blur(8px);
+}
+[data-theme="light"] .choice-btn.secondary .choice-inner {
+  background:rgba(26,24,20,.06); border:1.5px solid rgba(26,24,20,.18);
+}
+[data-theme="light"] .card-logo em,
+[data-theme="light"] .logo em,
+[data-theme="light"] .lang-option.active,
+[data-theme="light"] .forgot,
+[data-theme="light"] a[style*="color:var(--accent)"] { color:#6b4f18 !important; }
+
+.choice-icon {
+  width:44px; height:44px; border-radius:.65rem; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center; font-size:1.3rem;
+}
+.choice-btn.primary .choice-icon { background:rgba(26,24,20,.18); }
+.choice-btn.secondary .choice-icon { background:rgba(200,169,110,.12); }
+
+.choice-text { text-align:left; flex:1; }
+.choice-title {
+  font-size:.95rem; font-weight:600; letter-spacing:.01em;
+  display:block; line-height:1.2;
+}
+.choice-btn.primary .choice-title { color:#fff; }
+.choice-btn.secondary .choice-title { color:#f0ece4; }
+.choice-desc {
+  font-size:.72rem; margin-top:.18rem; display:block; line-height:1.4;
+}
+.choice-btn.primary .choice-desc { color:rgba(255,255,255,.72); }
+.choice-btn.secondary .choice-desc { color:rgba(240,236,228,.6); }
+
+.choice-arrow {
+  font-size:1.1rem; transition:transform .2s;
+  flex-shrink:0;
+}
+.choice-btn.primary .choice-arrow { color:rgba(255,255,255,.55); }
+.choice-btn.secondary .choice-arrow { color:var(--muted); }
+.choice-btn:hover .choice-arrow { transform:translateX(4px); }
+
+/* shimmer on primary */
+.choice-btn.primary::after {
+  content:""; position:absolute; inset:0; z-index:0;
+  background:linear-gradient(105deg, transparent 40%, rgba(255,255,255,.18) 50%, transparent 60%);
+  transform:translateX(-100%); transition:transform .5s ease;
+}
+.choice-btn.primary:hover::after { transform:translateX(100%); }
+
+/* ── DIVIDER ── */
+.divider { display:flex; align-items:center; gap:.8rem; color:var(--muted); font-size:.7rem; letter-spacing:.08em; text-transform:uppercase; margin-bottom:1.4rem; }
+.divider::before,.divider::after { content:""; flex:1; height:1px; background:var(--border); }
+
+/* ── LOGIN PANEL (hidden initially) ── */
+.login-panel {
+  overflow:hidden;
+  max-height:0; opacity:0;
+  transition:max-height .5s cubic-bezier(.4,0,.2,1), opacity .35s ease, margin .3s;
+  margin-bottom:0;
+}
+.login-panel.open { max-height:520px; opacity:1; margin-bottom:1rem; }
+.login-panel-inner { padding-top:.4rem; }
+
+.field { margin-bottom:.9rem; }
+.field label { display:block; font-size:.68rem; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:.38rem; }
+.field input { width:100%; background:var(--input-bg); border:1px solid var(--border); border-radius:.55rem; padding:.75rem .95rem; color:var(--ink); font-family:"DM Sans",sans-serif; font-size:.88rem; outline:none; transition:border-color .2s, box-shadow .2s; }
+.field input:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--gold-glow); }
+.field input::placeholder { color:var(--muted); opacity:.45; }
+
+.forgot { display:block; text-align:right; font-size:.7rem; color:var(--muted); text-decoration:none; margin-top:-.4rem; margin-bottom:1rem; transition:color .2s; }
+.forgot:hover { color:var(--accent); }
+
+.btn-main { width:100%; background:var(--accent); color:#fff; border:none; border-radius:.55rem; padding:.88rem; font-family:"DM Sans",sans-serif; font-size:.88rem; font-weight:500; letter-spacing:.03em; transition:background .2s, transform .15s, box-shadow .2s; }
+.btn-main:hover { background:#d9ba7f; transform:translateY(-1px); box-shadow:0 8px 24px rgba(200,169,110,.3); }
+.btn-main:disabled { opacity:.5; transform:none; box-shadow:none; }
+
+.alert { border-radius:.5rem; padding:.7rem .9rem; font-size:.76rem; margin-bottom:.9rem; display:none; line-height:1.5; }
+.alert.error { background:rgba(220,50,50,.12); border:1px solid rgba(220,50,50,.3); color:#f87; display:block; }
+.alert.success { background:rgba(74,170,74,.12); border:1px solid rgba(74,170,74,.3); color:#6d6; display:block; }
+
+.card-footer { text-align:center; margin-top:1.4rem; font-size:.66rem; color:var(--muted); opacity:.45; letter-spacing:.04em; }
+
+/* ── TRANSITION OVERLAY ── */
+
+
+
+
+
+.bg-caption { position:fixed; bottom:1.4rem; right:1.8rem; z-index:15; font-size:.64rem; letter-spacing:.14em; text-transform:uppercase; color:rgba(255,255,255,.4); pointer-events:none; }
+
+/* ── CUSTOM CURSOR ── */
+#cur-dot { position:fixed; top:0; left:0; pointer-events:none; z-index:9999; width:6px; height:6px; background:#fff; border-radius:50%; transform:translate(-50%,-50%); mix-blend-mode:difference; }
+#cur-ring { position:fixed; top:0; left:0; pointer-events:none; z-index:9998; width:32px; height:32px; transform:translate(-50%,-50%); mix-blend-mode:difference; }
+#cur-ring svg { width:100%; height:100%; }
+
+
+  100% { width:300vmax; height:300vmax; opacity:1; }
+}
+ to{opacity:1} }
+
+/* ── LIGHT THEME OVERRIDES (must be last) ── */
+[data-theme="light"] .choice-btn.secondary .choice-title { color:#0a0806 !important; font-weight:700; }
+[data-theme="light"] .choice-btn.secondary .choice-desc { color:#3a3733 !important; }
+[data-theme="light"] .choice-btn.secondary .choice-arrow { color:#3a3733 !important; }
+[data-theme="dark"] .choice-btn.secondary .choice-title { color:#f0ece4 !important; font-weight:700; }
+[data-theme="dark"] .choice-btn.secondary .choice-desc { color:rgba(240,236,228,.65) !important; }
+[data-theme="dark"] .choice-btn.secondary .choice-arrow { color:rgba(240,236,228,.65) !important; }
+
+/* ── PAGE TRANSITION OVERLAY ── */
+
+
+
+
+
+</style>
+</head>
+<body>
+
+<!-- CURSOR -->
+<div id="cur-dot"></div>
+<div id="cur-ring">
+  <svg viewBox="0 0 32 32" fill="none">
+    <circle cx="16" cy="16" r="13" stroke="white" stroke-width="1.2" opacity=".7"/>
+    <g id="cur-needle">
+      <polygon points="16,4 18,12 16,11 14,12" fill="white"/>
+      <polygon points="16,28 18,20 16,21 14,20" fill="white" opacity=".35"/>
+    </g>
+    <circle cx="16" cy="16" r="1.5" fill="white" opacity=".8"/>
+  </svg>
+</div>
+
+<!-- BG -->
+<div id="bg-slides">
+  <div class="bg-slide active" style="background-image:url('https://lisboaaberta.cm-lisboa.pt/images/lisboa2.jpg')"></div>
+  <div class="bg-slide" style="background-image:url('https://wildwalkerstours.com/wp-content/uploads/2025/09/A-Joyful-Daytrip-from-Lisbon-to-Sintra.webp')"></div>
+  <div class="bg-slide" style="background-image:url('https://www.sintra-portugal.com/Images/650px/quinta-da-regaleira-sintra-4.jpg')"></div>
+  <div class="bg-slide" style="background-image:url('https://cdn-imgix.headout.com/media/images/80290499993faf4d4477413f42f00e66-Belem%20tower.jpg?auto=format&w=1200&h=800&q=90&fit=crop')"></div>
+  <div class="bg-slide" style="background-image:url('https://cdn.visitportugal.com/sites/default/files/styles/destinos_galeria/public/mediateca/N22321.jpg')"></div>
+  <div class="bg-slide" style="background-image:url('https://portugal-magik.com/wp-content/uploads/2025/07/evora_portugal_magik_tours_1426305434.jpg')"></div>
+  <div class="bg-slide" style="background-image:url('https://b3946127.smushcdn.com/3946127/wp-content/uploads/2023/10/Braga-stairs-1024x683.jpg')"></div>
+</div>
+<div id="bg-overlay"></div>
+<div id="bg-grain"></div>
+
+<!-- TOP BAR -->
+<div class="top-bar">
+  <a href="index.html" class="logo">Lusa <em>Soul</em></a>
+  <div class="top-controls">
+    <div class="lang-wrap">
+      <button class="lang-btn" onclick="toggleLangMenu(event)" id="langBtn">🌐 EN</button>
+      <div class="lang-dropdown" id="langDropdown">
+        <button class="lang-option active" onclick="setLang('en',event)">🇬🇧 English</button>
+        <button class="lang-option" onclick="setLang('pt',event)">🇵🇹 Português</button>
+        <button class="lang-option" onclick="setLang('es',event)">🇪🇸 Español</button>
+        <button class="lang-option" onclick="setLang('fr',event)">🇫🇷 Français</button>
+        <button class="lang-option" onclick="setLang('de',event)">🇩🇪 Deutsch</button>
+        <button class="lang-option" onclick="setLang('zh',event)">🇨🇳 中文</button>
+      </div>
+    </div>
+    <button class="theme-toggle" onclick="toggleTheme()" id="themeBtn">☀ Light</button>
+  </div>
+</div>
+<div class="bg-caption" id="bgCaption">Lisbon</div>
+
+<!-- MAIN -->
+<div class="page">
+  <div class="card">
+    <div class="card-logo">Lusa <em>Soul</em></div>
+    <div class="card-sub" data-t="tagline">✦ Portugal at your own pace</div>
+
+    <div class="choices">
+      <!-- GUEST -->
+      <button class="choice-btn secondary" onclick="handleChoice('guest',event)">
+        <div class="choice-inner">
+          <div class="choice-icon">🧭</div>
+          <div class="choice-text">
+            <span class="choice-title" data-t="guest_title" style="color:#1a1814 !important;">Continue as Guest</span>
+            <span class="choice-desc" data-t="guest_desc" style="color:#3a3733 !important;">Explore tours & destinations freely</span>
+          </div>
+          <span class="choice-arrow">→</span>
+        </div>
+      </button>
+
+      <!-- REGISTER -->
+      <button class="choice-btn register" onclick="handleChoice('register',event)">
+        <div class="choice-inner">
+          <div class="choice-icon">✧</div>
+          <div class="choice-text">
+            <span class="choice-title" data-t="reg_title">Create free account</span>
+            <span class="choice-desc" data-t="reg_desc">Exclusive prices & booking history</span>
+          </div>
+          <span class="choice-arrow">→</span>
+        </div>
+      </button>
+
+      <!-- LOGIN -->
+      <button class="choice-btn primary" onclick="handleChoice('login',event)">
+        <div class="choice-inner">
+          <div class="choice-icon">✦</div>
+          <div class="choice-text">
+            <span class="choice-title" data-t="login_title">Sign in to my account</span>
+            <span class="choice-desc" data-t="login_desc">Access reservations & exclusive prices</span>
+          </div>
+          <span class="choice-arrow">→</span>
+        </div>
+      </button>
+    </div>
+
+    <!-- REGISTER PANEL -->
+    <div class="login-panel" id="registerPanel">
+      <div class="login-panel-inner">
+        <div class="divider" data-t="reg_divider">new account</div>
+        <div id="reg-alert" class="alert"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
+          <div class="field">
+            <label data-t="f_nome">First name</label>
+            <input type="text" id="reg-nome" placeholder="João" autocomplete="given-name"/>
+          </div>
+          <div class="field">
+            <label data-t="f_apelido">Last name</label>
+            <input type="text" id="reg-apelido" placeholder="Silva" autocomplete="family-name"/>
+          </div>
+        </div>
+        <div class="field">
+          <label data-t="email_label">Email</label>
+          <input type="email" id="reg-email" placeholder="your@email.com" autocomplete="email"/>
+        </div>
+        <div class="field">
+          <label data-t="pw_label">Password</label>
+          <div style="position:relative">
+            <input type="password" id="reg-pw" placeholder="••••••••" autocomplete="new-password"/>
+          </div>
+        </div>
+        <button class="btn-main" id="btn-register" onclick="handleRegister()" data-t="reg_btn">Create account →</button>
+      </div>
+    </div>
+
+    <!-- LOGIN PANEL -->
+    <div class="login-panel" id="loginPanel">
+      <div class="login-panel-inner">
+        <div class="divider" data-t="divider_or">your credentials</div>
+        <div id="login-alert" class="alert"></div>
+        <div class="field">
+          <label data-t="email_label">Email</label>
+          <input type="email" id="login-email" placeholder="your@email.com" autocomplete="email"/>
+        </div>
+        <div class="field">
+          <label data-t="pw_label">Password</label>
+          <input type="password" id="login-pw" placeholder="••••••••" autocomplete="current-password"/>
+        </div>
+        <a href="#" class="forgot" onclick="handleForgot(event)" data-t="forgot">Forgot password?</a>
+        <button class="btn-main" id="btn-login" onclick="handleLogin()" data-t="login_btn">Sign in →</button>
+      </div>
+    </div>
+
+    <div class="card-footer">© 2025 Lusa Soul DMA · Portugal</div>
+  </div>
+</div>
+
+  <div id="trans-compass">
+    <svg viewBox="0 0 90 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="45" cy="45" r="40" stroke="#c8a96e" stroke-width="1.5" opacity=".5"/>
+      <circle cx="45" cy="45" r="32" stroke="#c8a96e" stroke-width=".5" opacity=".3"/>
+      <g id="compass-needle-anim">
+        <polygon points="45,10 49,38 45,36 41,38" fill="#c8a96e"/>
+        <polygon points="45,80 49,52 45,54 41,52" fill="rgba(200,169,110,.35)"/>
+      </g>
+      <circle cx="45" cy="45" r="3" fill="#c8a96e"/>
+      <text x="45" y="7" text-anchor="middle" fill="#c8a96e" font-size="6" font-family="DM Sans" opacity=".7">N</text>
+      <text x="45" y="87" text-anchor="middle" fill="#c8a96e" font-size="6" font-family="DM Sans" opacity=".4">S</text>
+      <text x="6" y="47" text-anchor="middle" fill="#c8a96e" font-size="6" font-family="DM Sans" opacity=".4">W</text>
+      <text x="85" y="47" text-anchor="middle" fill="#c8a96e" font-size="6" font-family="DM Sans" opacity=".4">E</text>
+    </svg>
+  </div>
+</div>
+
+<script>
+const { createClient } = supabase;
+const sb = createClient(
+  "https://obrrqowycmrllqqnfcsm.supabase.co",
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9icnJxb3d5Y21ybGxxcW5mY3NtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5Mjg3MzEsImV4cCI6MjA4ODUwNDczMX0.rdU0XbnSlZJV47SRQLpm0vGQrhsAG9N9T4q_Arv14OI"
+);
+
+// ── TRANSLATIONS ──────────────────────────────────────────
+const T = {
+  "en": {
+    "tagline": "✦ Portugal at your own pace",
+    "guest_title": "Continue as Guest",
+    "guest_desc": "Explore tours & destinations freely",
+    "login_title": "Sign in to my account",
+    "login_desc": "Access reservations & exclusive prices",
+    "divider_or": "your credentials",
+    "email_label": "Email",
+    "pw_label": "Password",
+    "forgot": "Forgot password?",
+    "login_btn": "Sign in →",
+    "no_account": "No account?",
+    "create_account": "Create one free",
+    "reg_title": "Create free account",
+    "reg_desc": "Exclusive prices & booking history",
+    "reg_divider": "new account",
+    "f_nome": "First name",
+    "f_apelido": "Last name",
+    "reg_btn": "Create account →",
+    "pw_short": "Password must be at least 6 characters.",
+    "fill_all": "Please fill in all fields.",
+    "dup_email": "This email is already registered.",
+    "theme_light": "☀ Light",
+    "theme_dark": "☾ Dark"
+  },
+  "pt": {
+    "tagline": "✦ Portugal sem pressas",
+    "guest_title": "Entrar como Convidado",
+    "guest_desc": "Explorar tours e destinos livremente",
+    "login_title": "Entrar na minha conta",
+    "login_desc": "Aceder a reservas e preços exclusivos",
+    "divider_or": "as suas credenciais",
+    "email_label": "Email",
+    "pw_label": "Palavra-passe",
+    "forgot": "Esqueci a palavra-passe",
+    "login_btn": "Entrar →",
+    "no_account": "Sem conta?",
+    "create_account": "Criar gratuitamente",
+    "reg_title": "Criar conta gratuita",
+    "reg_desc": "Preços exclusivos e histórico de reservas",
+    "reg_divider": "nova conta",
+    "f_nome": "Nome",
+    "f_apelido": "Apelido",
+    "reg_btn": "Criar conta →",
+    "pw_short": "A palavra-passe deve ter pelo menos 6 caracteres.",
+    "fill_all": "Por favor preenche todos os campos.",
+    "dup_email": "Este email já está registado.",
+    "theme_light": "☀ Claro",
+    "theme_dark": "☾ Escuro"
+  },
+  "fr": {
+    "tagline": "✦ Portugal à votre rythme",
+    "guest_title": "Continuer en tant qu'Invité",
+    "guest_desc": "Explorer librement tours et destinations",
+    "login_title": "Se connecter à mon compte",
+    "login_desc": "Accéder aux réservations et prix exclusifs",
+    "divider_or": "vos identifiants",
+    "email_label": "Email",
+    "pw_label": "Mot de passe",
+    "forgot": "Mot de passe oublié ?",
+    "login_btn": "Se connecter →",
+    "no_account": "Pas de compte ?",
+    "create_account": "Créer gratuitement",
+    "reg_title": "Créer un compte gratuit",
+    "reg_desc": "Prix exclusifs & historique des réservations",
+    "reg_divider": "nouveau compte",
+    "f_nome": "Prénom",
+    "f_apelido": "Nom",
+    "reg_btn": "Créer le compte →",
+    "pw_short": "Le mot de passe doit avoir au moins 6 caractères.",
+    "fill_all": "Veuillez remplir tous les champs.",
+    "dup_email": "Cet email est déjà enregistré.",
+    "theme_light": "☀ Clair",
+    "theme_dark": "☾ Sombre"
+  },
+  "es": {
+    "tagline": "✦ Portugal a tu ritmo",
+    "guest_title": "Continuar como Invitado",
+    "guest_desc": "Explorar tours y destinos libremente",
+    "login_title": "Iniciar sesión en mi cuenta",
+    "login_desc": "Acceder a reservas y precios exclusivos",
+    "divider_or": "tus credenciales",
+    "email_label": "Email",
+    "pw_label": "Contraseña",
+    "forgot": "¿Olvidé mi contraseña?",
+    "login_btn": "Iniciar sesión →",
+    "no_account": "¿Sin cuenta?",
+    "create_account": "Crear gratis",
+    "reg_title": "Crear cuenta gratuita",
+    "reg_desc": "Precios exclusivos & historial de reservas",
+    "reg_divider": "cuenta nueva",
+    "f_nome": "Nombre",
+    "f_apelido": "Apellido",
+    "reg_btn": "Crear cuenta →",
+    "pw_short": "La contraseña debe tener al menos 6 caracteres.",
+    "fill_all": "Por favor rellena todos los campos.",
+    "dup_email": "Este email ya está registrado.",
+    "theme_light": "☀ Claro",
+    "theme_dark": "☾ Oscuro"
+  },
+  "de": {
+    "tagline": "✦ Portugal in Ihrem Tempo",
+    "guest_title": "Als Gast fortfahren",
+    "guest_desc": "Touren & Ziele frei erkunden",
+    "login_title": "In mein Konto einloggen",
+    "login_desc": "Reservierungen & Exklusivpreise",
+    "divider_or": "Ihre Zugangsdaten",
+    "email_label": "E-Mail",
+    "pw_label": "Passwort",
+    "forgot": "Passwort vergessen?",
+    "login_btn": "Einloggen →",
+    "no_account": "Kein Konto?",
+    "create_account": "Kostenlos erstellen",
+    "reg_title": "Kostenloses Konto erstellen",
+    "reg_desc": "Exklusivpreise & Buchungsverlauf",
+    "reg_divider": "neues Konto",
+    "f_nome": "Vorname",
+    "f_apelido": "Nachname",
+    "reg_btn": "Konto erstellen →",
+    "pw_short": "Das Passwort muss mindestens 6 Zeichen haben.",
+    "fill_all": "Bitte alle Felder ausfüllen.",
+    "dup_email": "Diese E-Mail ist bereits registriert.",
+    "theme_light": "☀ Hell",
+    "theme_dark": "☾ Dunkel"
+  },
+  "zh": {
+    "tagline": "✦ 按您的节奏游葡萄牙",
+    "guest_title": "以访客身份继续",
+    "guest_desc": "自由探索旅游和目的地",
+    "login_title": "登录我的账户",
+    "login_desc": "访问预订和独家价格",
+    "divider_or": "您的登录凭据",
+    "email_label": "电子邮件",
+    "pw_label": "密码",
+    "forgot": "忘记密码？",
+    "login_btn": "登录 →",
+    "no_account": "没有账户？",
+    "create_account": "免费创建",
+    "reg_title": "创建免费账户",
+    "reg_desc": "专属价格及预订记录",
+    "reg_divider": "新账户",
+    "f_nome": "名",
+    "f_apelido": "姓",
+    "reg_btn": "创建账户 →",
+    "pw_short": "密码至少需要6个字符。",
+    "fill_all": "请填写所有字段。",
+    "dup_email": "该电子邮件已注册。",
+    "theme_light": "☀ 亮色",
+    "theme_dark": "☾ 暗色"
+  }
+};
+
+let currentLang = localStorage.getItem('lusaSoulLang') || "en";
+function applyLang(lang) {
+  const t = T[lang] || T.en;
+  document.querySelectorAll("[data-t]").forEach(el => {
+    const key = el.getAttribute("data-t");
+    if (t[key]) el.textContent = t[key];
+  });
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  document.getElementById("themeBtn").textContent = dark ? t.theme_light : t.theme_dark;
+  document.getElementById("login-email").placeholder = lang === "zh" ? "您的邮箱" : (lang === "de" ? "ihre@email.de" : lang === "fr" ? "votre@email.fr" : lang === "es" ? "su@email.com" : lang === "pt" ? "o.seu@email.com" : "your@email.com");
+}
+function toggleLangMenu(e) {
+  e.stopPropagation();
+  document.getElementById("langDropdown").classList.toggle("open");
+}
+function setLang(lang, e) {
+  e.stopPropagation();
+  currentLang = lang;
+  localStorage.setItem('lusaSoulLang', lang);
+  document.documentElement.lang = lang;
+  const flags = {en:"🇬🇧 EN",pt:"🇵🇹 PT",es:"🇪🇸 ES",fr:"🇫🇷 FR",de:"🇩🇪 DE",zh:"🇨🇳 ZH"};
+  document.getElementById("langBtn").textContent = "🌐 " + (flags[lang]||"EN").split(" ")[1];
+  document.querySelectorAll(".lang-option").forEach((o,i) => {
+    o.classList.toggle("active", ["en","pt","es","fr","de","zh"][i] === lang);
+  });
+  document.getElementById("langDropdown").classList.remove("open");
+  applyLang(lang);
+}
+document.addEventListener("click", () => document.getElementById("langDropdown").classList.remove("open"));
+
+// Apply saved lang + theme on load
+(function(){
+  const flags = {en:"🇬🇧 EN",pt:"🇵🇹 PT",es:"🇪🇸 ES",fr:"🇫🇷 FR",de:"🇩🇪 DE",zh:"🇨🇳 ZH"};
+  document.getElementById("langBtn").textContent = "🌐 " + (flags[currentLang]||"EN").split(" ")[1];
+  document.querySelectorAll(".lang-option").forEach((o,i) => o.classList.toggle("active", ["en","pt","es","fr","de","zh"][i] === currentLang));
+  applyLang(currentLang);
+  const savedTheme = localStorage.getItem('lusaSoulTheme');
+  if (savedTheme) {
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  }
+})();
+
+// ── THEME ───────────────────────────────────────────────
+function toggleTheme() {
+  const html = document.documentElement;
+  const dark = html.getAttribute("data-theme") === "dark";
+  const next = dark ? "light" : "dark";
+  html.setAttribute("data-theme", next);
+  localStorage.setItem('lusaSoulTheme', next);
+  const t = T[currentLang] || T.en;
+  document.getElementById("themeBtn").textContent = dark ? t.theme_dark : t.theme_light;
+}
+
+// ── LOGIN PANEL TOGGLE ───────────────────────────────────
+function handleChoice(type, e) {
+  e.stopPropagation();
+  if (type === "guest") {
+    triggerTransition(e, () => {
+      sessionStorage.setItem("guest","1");
+      window.location.href = "index.html";
+    });
+    return;
+  }
+  const loginPanel    = document.getElementById("loginPanel");
+  const registerPanel = document.getElementById("registerPanel");
+  if (type === "login") {
+    const opening = !loginPanel.classList.contains("open");
+    loginPanel.classList.toggle("open");
+    registerPanel.classList.remove("open");
+    if (opening) setTimeout(() => document.getElementById("login-email").focus(), 400);
+  } else if (type === "register") {
+    const opening = !registerPanel.classList.contains("open");
+    registerPanel.classList.toggle("open");
+    loginPanel.classList.remove("open");
+    if (opening) setTimeout(() => document.getElementById("reg-nome").focus(), 400);
+  }
+}
+
+// ── DYNAMIC TRANSITION ──────────────────────────────────
+// ── ALERT ───────────────────────────────────────────────
+function showAlert(id, msg, type) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.className = "alert " + type;
+}
+
+// ── LOGIN ───────────────────────────────────────────────
+async function handleLogin() {
+  const email = document.getElementById("login-email").value.trim();
+  const pw    = document.getElementById("login-pw").value;
+  const btn   = document.getElementById("btn-login");
+  if (!email || !pw) { showAlert("login-alert","Please fill in email and password.","error"); return; }
+  btn.disabled = true;
+  btn.textContent = "···";
+  const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+  if (error) {
+    showAlert("login-alert", error.message === "Invalid login credentials" ? "Incorrect email or password." : error.message, "error");
+    btn.disabled = false;
+    const t = T[currentLang]||T.en;
+    btn.textContent = t.login_btn;
+  } else {
+    // synthetic event for transition
+    const fakeE = { clientX: window.innerWidth/2, clientY: window.innerHeight/2, stopPropagation: ()=>{} };
+    triggerTransition(fakeE, () => window.location.href = "index.html");
+  }
+}
+
+
+// ── REGISTER ────────────────────────────────────────────
+async function handleRegister() {
+  const t    = T[currentLang] || T.en;
+  const nome = document.getElementById("reg-nome").value.trim();
+  const apelido = document.getElementById("reg-apelido").value.trim();
+  const email = document.getElementById("reg-email").value.trim();
+  const pw    = document.getElementById("reg-pw").value;
+  const btn   = document.getElementById("btn-register");
+
+  if (!nome || !email || !pw) { showAlert("reg-alert", t.fill_all || "Please fill in all fields.", "error"); return; }
+  if (pw.length < 6) { showAlert("reg-alert", t.pw_short || "Password must be at least 6 characters.", "error"); return; }
+
+  btn.disabled = true; btn.textContent = "···";
+
+  const { error } = await sb.auth.signUp({
+    email, password: pw,
+    options: { data: { nome, apelido, lang: currentLang } }
+  });
+
+  if (error) {
+    const msg = error.message.includes("already registered") ? (t.dup_email || error.message) : error.message;
+    showAlert("reg-alert", msg, "error");
+    btn.disabled = false;
+    btn.textContent = t.reg_btn || "Create account →";
+  } else {
+    showAlert("reg-alert", "✓ " + (currentLang === "pt" ? "Conta criada! Verifique o seu email." : currentLang === "fr" ? "Compte créé! Vérifiez votre email." : currentLang === "es" ? "¡Cuenta creada! Revise su email." : currentLang === "de" ? "Konto erstellt! Prüfen Sie Ihre E-Mail." : "Account created! Check your email to confirm."), "success");
+    btn.disabled = false;
+    btn.textContent = t.reg_btn || "Create account →";
+  }
+}
+
+// ── FORGOT ──────────────────────────────────────────────
+async function handleForgot(e) {
+  e.preventDefault();
+  const email = document.getElementById("login-email").value.trim();
+  if (!email) { showAlert("login-alert","Enter your email above first.","error"); return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + "/index.html" });
+  if (error) { showAlert("login-alert", error.message, "error"); }
+  else { showAlert("login-alert","✓ Recovery email sent. Check your inbox.","success"); }
+}
+
+// ── SLIDESHOW ───────────────────────────────────────────
+const bgSlides = document.querySelectorAll(".bg-slide");
+const bgCaptions = ["Lisbon","Sintra","Quinta da Regaleira","Belém Tower","Fátima","Évora","Braga"];
+let bgCur = 0;
+setInterval(() => {
+  bgSlides[bgCur].classList.remove("active");
+  bgCur = (bgCur+1) % bgSlides.length;
+  bgSlides[bgCur].classList.add("active");
+  document.getElementById("bgCaption").textContent = bgCaptions[bgCur];
+}, 5000);
+
+
+
+function triggerTransition(e, callback) {
+  const ripple  = document.getElementById('t-ripple');
+  const compass = document.getElementById('t-compass');
+  const needle  = document.getElementById('t-needle');
+  const x = (e && e.clientX) || window.innerWidth/2;
+  const y = (e && e.clientY) || window.innerHeight/2;
+
+  // reset
+  ripple.style.transition = 'none';
+  ripple.style.left = x+'px'; ripple.style.top = y+'px';
+  ripple.style.width = '0'; ripple.style.height = '0'; ripple.style.opacity = '0';
+  compass.style.left = (x-44)+'px'; compass.style.top = (y-44)+'px';
+  compass.style.opacity = '1';
+
+  // spin needle
+  let a0 = 0, t0 = null;
+  (function spin(ts) {
+    if (!t0) t0 = ts;
+    const p = (ts-t0)/850;
+    needle.setAttribute('transform', 'rotate('+(a0+p*700)+' 44 44)');
+    if (p < 1) requestAnimationFrame(spin);
+  })(performance.now());
+
+  // expand ripple
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    ripple.style.transition = 'width .88s cubic-bezier(.4,0,.2,1), height .88s cubic-bezier(.4,0,.2,1), opacity .12s';
+    ripple.style.width = '320vmax'; ripple.style.height = '320vmax'; ripple.style.opacity = '1';
+  }));
+
+  setTimeout(() => compass.style.opacity = '0', 580);
+  setTimeout(callback, 900);
+}
+// ── CURSOR ──────────────────────────────────────────────
+const dot = document.getElementById("cur-dot");
+const ring = document.getElementById("cur-ring");
+const curNeedle = document.getElementById("cur-needle");
+let mx=-300,my=-300,cx=-300,cy=-300,cAngle=0,targetAngle=0,lx=-300,ly=-300,speed=0;
+document.addEventListener("mousemove", e => {
+  const dx=e.clientX-lx, dy=e.clientY-ly;
+  if (lx!==-300){speed=Math.sqrt(dx*dx+dy*dy); if(speed>1.5) targetAngle=Math.atan2(dy,dx)*180/Math.PI+90;}
+  lx=mx=e.clientX; ly=my=e.clientY;
+});
+document.addEventListener("mouseleave", () => { mx=-300; my=-300; });
+(function tick() {
+  dot.style.left=mx+"px"; dot.style.top=my+"px";
+  cx+=(mx-cx)*.12; cy+=(my-cy)*.12;
+  ring.style.left=cx+"px"; ring.style.top=cy+"px";
+  let d=targetAngle-cAngle; while(d>180)d-=360; while(d<-180)d+=360;
+  cAngle+=d*.1;
+  curNeedle.setAttribute("transform","rotate("+cAngle+" 16 16)");
+  const s=1+Math.min(speed,30)/140;
+  ring.style.transform="translate(-50%,-50%) scale("+s+")";
+  speed*=.84;
+  requestAnimationFrame(tick);
+})();
+</script>
+<div id="trans-overlay" style="position:fixed;inset:0;z-index:9990;pointer-events:none;overflow:hidden">
+  <div id="t-ripple" style="position:absolute;border-radius:50%;width:0;height:0;background:radial-gradient(circle,#c8a96e 0%,#0e0c0a 60%);transform:translate(-50%,-50%);opacity:0;transition:none"></div>
+  <div id="t-compass" style="position:absolute;opacity:0;transition:opacity .25s;width:88px;height:88px">
+    <svg viewBox="0 0 88 88" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="44" cy="44" r="38" stroke="#c8a96e" stroke-width="1.4" opacity=".6"/>
+      <circle cx="44" cy="44" r="30" stroke="#c8a96e" stroke-width=".5" opacity=".3"/>
+      <g id="t-needle">
+        <polygon points="44,9 48,36 44,34 40,36" fill="#c8a96e"/>
+        <polygon points="44,79 48,52 44,54 40,52" fill="rgba(200,169,110,.3)"/>
+      </g>
+      <circle cx="44" cy="44" r="2.8" fill="#c8a96e"/>
+      <text x="44" y="6.5" text-anchor="middle" fill="#c8a96e" font-size="5.5" font-family="DM Sans" opacity=".8">N</text>
+      <text x="44" y="86" text-anchor="middle" fill="#c8a96e" font-size="5.5" font-family="DM Sans" opacity=".35">S</text>
+      <text x="5"  y="46" text-anchor="middle" fill="#c8a96e" font-size="5.5" font-family="DM Sans" opacity=".35">W</text>
+      <text x="83" y="46" text-anchor="middle" fill="#c8a96e" font-size="5.5" font-family="DM Sans" opacity=".35">E</text>
+    </svg>
+  </div>
+</div>
+</body>
+</html>
